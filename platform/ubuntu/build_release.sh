@@ -49,10 +49,10 @@ export DISTRHO_PATH=$dir
 
 cmake --build . --parallel
 
-# bundle libcsound64 alongside built plugins
+# bundle libcsound64 alongside built plugins (dereference symlink to SONAME so zip/ZIPReader works cleanly)
 csound_lib_dir=$csound_prefix/lib64
 [ -d "$csound_lib_dir" ] || csound_lib_dir=$csound_prefix/lib
 
-cp -a $csound_lib_dir/libcsound64.so* $build_dir/bin/
-cp -a $csound_lib_dir/libcsound64.so* $build_dir/bin/csound-distrho.lv2/
-cp -a $csound_lib_dir/libcsound64.so* $build_dir/bin/csound-distrho.vst3/Contents/x86_64-linux/
+cp -L $csound_lib_dir/libcsound64.so.7.0 $build_dir/bin/
+cp -L $csound_lib_dir/libcsound64.so.7.0 $build_dir/bin/csound-distrho.lv2/
+cp -L $csound_lib_dir/libcsound64.so.7.0 $build_dir/bin/csound-distrho.vst3/Contents/x86_64-linux/

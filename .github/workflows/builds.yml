@@ -17,7 +17,6 @@ concurrency:
 
 jobs:
   linux-build:
-    if: false
     name: Linux/Ubuntu build
     runs-on: ubuntu-latest
     strategy:
@@ -63,7 +62,9 @@ jobs:
       - name: Create cache for build
         uses: actions/cache@v4
         with:
-          path: build/linux/${{ matrix.environment }}
+          path: |
+            build/linux/${{ matrix.environment }}/bin
+            build/linux/${{ matrix.environment }}/lv2_ttl_generator
           key: linux-artifacts-${{ matrix.environment }}-${{ github.run_id }}
 
   macos-build:
@@ -181,8 +182,15 @@ jobs:
       - name: Restore cached Linux artifacts
         uses: actions/cache/restore@v4
         with:
-          path: build/linux/debug
+          path: |
+            build/linux/debug/bin
+            build/linux/debug/lv2_ttl_generator
           key: linux-artifacts-debug-${{ github.run_id }}
+
+      - name: Install runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-0 libwebkit2gtk-4.1-0
 
       - name: Install pluginval
         run: |
@@ -289,13 +297,17 @@ jobs:
       - name: Restore cached Linux artifacts (debug)
         uses: actions/cache/restore@v4
         with:
-          path: build/linux/debug
+          path: |
+            build/linux/debug/bin
+            build/linux/debug/lv2_ttl_generator
           key: linux-artifacts-debug-${{ github.run_id }}
 
       - name: Restore cached Linux artifacts (release)
         uses: actions/cache/restore@v4
         with:
-          path: build/linux/release
+          path: |
+            build/linux/release/bin
+            build/linux/release/lv2_ttl_generator
           key: linux-artifacts-release-${{ github.run_id }}
 
       - name: Restore cached MacOS artifacts (debug)
