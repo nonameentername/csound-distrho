@@ -12,8 +12,16 @@
 #endif
 #include <windows.h>
 #else
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <gdk/gdkx.h>
 #include <gtk/gtk.h>
 #include <gtk/gtkx.h>
+#include <webkit2/webkit2.h>
+#undef KeyPress
+#undef Status
+#undef None
+#undef Bool
 #endif
 
 #include <algorithm>
@@ -402,6 +410,12 @@ std::optional<std::vector<uint8_t>> CsoundDistrhoUI::read_ui_file(const std::str
 }
 
 void CsoundDistrhoUI::init_webview() {
+#if !defined(DISTRHO_OS_MAC) && !defined(DISTRHO_OS_WINDOWS)
+    // WebKitGTK's DMA-BUF / EGL hardware renderer frequently produces blank/unpainted
+    // surfaces inside reparented DAW X11 plugin windows (especially on NVIDIA + Mutter).
+    g_setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1", FALSE);
+#endif
+
     choc::ui::WebView::Options options;
     options.enableDebugMode = plugin_info->ui.debug;
     options.acceptsFirstMouseClick = true;
@@ -419,6 +433,13 @@ void CsoundDistrhoUI::init_webview() {
     };
 
     options.webviewIsReady = [this](choc::ui::WebView &view) {
+#if !defined(DISTRHO_OS_MAC) && !defined(DISTRHO_OS_WINDOWS)
+        if (void *handle = view.getViewHandle()) {
+            if (WebKitSettings *settings = webkit_web_view_get_settings(WEBKIT_WEB_VIEW(handle))) {
+                webkit_settings_set_hardware_acceleration_policy(settings, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
+            }
+        }
+#endif
         setup_bindings(view);
         webview_ready = true;
         view.navigate("");
@@ -684,16 +705,97 @@ void CsoundDistrhoUI::setup_native_container() {
         return;
     }
 
+    if (WebKitSettings *settings = webkit_web_view_get_settings(WEBKIT_WEB_VIEW(web_widget))) {
+        webkit_settings_set_hardware_acceleration_policy(settings, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
+    }
+
     GtkWidget *container = nullptr;
     if (isEmbed()) {
-        container = gtk_plug_new(static_cast<::Window>(getParentWindowHandle()));
-        gtk_widget_set_size_request(container, static_cast<gint>(getWidth()), static_cast<gint>(getHeight()));
+        const uint32_t width = getWidth();
+        const uint32_t height = getHeight();
+        last_embed_width = width;
+        last_embed_height = height;
+
+        // Create a GtkPlug(0) (not bound to a GtkSocket so GTK hosts like jalv.gtk3/Ardour
+        // never reject it, and not a GTK_WINDOW_TOPLEVEL so Mutter never stalls it on
+        // _NET_WM_SYNC_REQUEST) and host it inside our own XEmbed socket X11 window.
+        container = gtk_plug_new(0);
+        if (GdkScreen *screen = gtk_widget_get_screen(container)) {
+            if (GdkVisual *visual = gdk_screen_get_system_visual(screen)) {
+                gtk_widget_set_visual(container, visual);
+            }
+        }
+        gtk_widget_set_size_request(container, static_cast<gint>(width), static_cast<gint>(height));
         gtk_container_add(GTK_CONTAINER(container), web_widget);
         gtk_widget_show_all(container);
-        native_window_handle = static_cast<uintptr_t>(gtk_plug_get_id(GTK_PLUG(container)));
+
+        GdkWindow *plug_gdk_win = gtk_widget_get_window(container);
+        if (plug_gdk_win != nullptr) {
+            GdkDisplay *gdk_dpy = gdk_window_get_display(plug_gdk_win);
+            Display *dpy = GDK_DISPLAY_XDISPLAY(gdk_dpy);
+            const ::Window plug_xid = gtk_plug_get_id(GTK_PLUG(container));
+            const ::Window parent_xid = static_cast<::Window>(getParentWindowHandle());
+
+            ::Window host_win = 0;
+            if (parent_xid != 0) {
+                host_win = XCreateSimpleWindow(dpy, parent_xid, 0, 0, width, height, 0, 0, 0);
+            } else {
+                host_win = XCreateSimpleWindow(dpy, DefaultRootWindow(dpy), 0, 0, width, height, 0, 0, 0);
+            }
+
+            XSizeHints hints{};
+            hints.flags = PSize | PBaseSize | PMinSize;
+            hints.width = static_cast<int>(width);
+            hints.height = static_cast<int>(height);
+            hints.base_width = static_cast<int>(width);
+            hints.base_height = static_cast<int>(height);
+            hints.min_width = 100;
+            hints.min_height = 80;
+            XSetWMNormalHints(dpy, host_win, &hints);
+
+            if (parent_xid != 0) {
+                ::Window root = 0;
+                int px = 0, py = 0;
+                unsigned int pw = 0, ph = 0, pborder = 0, pdepth = 0;
+                if (XGetGeometry(dpy, parent_xid, &root, &px, &py, &pw, &ph, &pborder, &pdepth)) {
+                    last_embed_width = pw;
+                    last_embed_height = ph;
+                }
+            }
+
+            XReparentWindow(dpy, plug_xid, host_win, 0, 0);
+            XResizeWindow(dpy, plug_xid, width, height);
+            XMapWindow(dpy, plug_xid);
+            XMapWindow(dpy, host_win);
+
+            // Complete the XEmbed handshake so GtkPlug maps, activates, and paints its WebView.
+            const Atom xembed_atom = XInternAtom(dpy, "_XEMBED", False);
+            auto send_xembed = [&](long message, long detail, long data1, long data2) {
+                XEvent ev{};
+                ev.xclient.type = ClientMessage;
+                ev.xclient.window = plug_xid;
+                ev.xclient.message_type = xembed_atom;
+                ev.xclient.format = 32;
+                ev.xclient.data.l[0] = CurrentTime;
+                ev.xclient.data.l[1] = message;
+                ev.xclient.data.l[2] = detail;
+                ev.xclient.data.l[3] = data1;
+                ev.xclient.data.l[4] = data2;
+                XSendEvent(dpy, plug_xid, False, NoEventMask, &ev);
+            };
+
+            send_xembed(0 /* XEMBED_EMBEDDED_NOTIFY */, 0, static_cast<long>(host_win), 0);
+            send_xembed(1 /* XEMBED_WINDOW_ACTIVATE */, 0, 0, 0);
+            send_xembed(4 /* XEMBED_FOCUS_IN */, 0 /* XEMBED_FOCUS_CURRENT */, 0, 0);
+            XSync(dpy, False);
+
+            embed_socket_xid = static_cast<uintptr_t>(host_win);
+            embed_plug_xid = static_cast<uintptr_t>(plug_xid);
+            native_window_handle = embed_socket_xid;
+        }
     } else {
         container = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-        gtk_window_set_title(GTK_WINDOW(container), getTitle());
+        gtk_window_set_title(GTK_WINDOW(container), plugin_info->name.c_str());
         gtk_window_set_default_size(GTK_WINDOW(container), static_cast<gint>(getWidth()),
                                     static_cast<gint>(getHeight()));
         gtk_window_set_resizable(GTK_WINDOW(container), plugin_info->ui.resizable ? TRUE : FALSE);
@@ -739,6 +841,7 @@ void CsoundDistrhoUI::destroy_native_container() {
 #else
     if (native_container != nullptr) {
         GtkWidget *container = GTK_WIDGET(native_container);
+        GdkDisplay *gdk_dpy = gtk_widget_get_display(container);
         if (webview != nullptr && webview->getViewHandle() != nullptr) {
             GtkWidget *web_widget = GTK_WIDGET(webview->getViewHandle());
             if (gtk_widget_get_parent(web_widget) == container) {
@@ -747,6 +850,16 @@ void CsoundDistrhoUI::destroy_native_container() {
         }
         gtk_widget_destroy(container);
         native_container = nullptr;
+
+        if (embed_socket_xid != 0 && gdk_dpy != nullptr) {
+            gdk_x11_display_error_trap_push(gdk_dpy);
+            Display *dpy = GDK_DISPLAY_XDISPLAY(gdk_dpy);
+            XDestroyWindow(dpy, static_cast<::Window>(embed_socket_xid));
+            XSync(dpy, False);
+            gdk_x11_display_error_trap_pop_ignored(gdk_dpy);
+        }
+        embed_socket_xid = 0;
+        embed_plug_xid = 0;
     }
 #endif
     native_window_handle = 0;
@@ -899,11 +1012,22 @@ void CsoundDistrhoUI::sizeChanged(uint width, uint height) {
 #else
     if (native_container != nullptr) {
         GtkWidget *container = GTK_WIDGET(native_container);
-        gtk_widget_set_size_request(container, static_cast<gint>(width), static_cast<gint>(height));
-        if (!isEmbed()) {
+        if (isEmbed()) {
+            last_embed_width = width;
+            last_embed_height = height;
+            if (GdkWindow *gdk_win = gtk_widget_get_window(container)) {
+                Display *dpy = GDK_DISPLAY_XDISPLAY(gdk_window_get_display(gdk_win));
+                if (embed_socket_xid != 0) {
+                    XResizeWindow(dpy, static_cast<::Window>(embed_socket_xid), width, height);
+                }
+                if (embed_plug_xid != 0) {
+                    XResizeWindow(dpy, static_cast<::Window>(embed_plug_xid), width, height);
+                }
+                XFlush(dpy);
+            }
+        } else {
+            gtk_widget_set_size_request(container, static_cast<gint>(width), static_cast<gint>(height));
             gtk_window_resize(GTK_WINDOW(container), static_cast<gint>(width), static_cast<gint>(height));
-        } else if (GdkWindow *gdk_win = gtk_widget_get_window(container)) {
-            gdk_window_resize(gdk_win, static_cast<gint>(width), static_cast<gint>(height));
         }
     }
 #endif
@@ -927,7 +1051,9 @@ void CsoundDistrhoUI::titleChanged(const char *title) {
     }
 #else
     if (native_container != nullptr && !isEmbed()) {
-        gtk_window_set_title(GTK_WINDOW(native_container), title);
+        const char *safe_title =
+            (title[0] != '\0' && g_utf8_validate(title, -1, nullptr)) ? title : plugin_info->name.c_str();
+        gtk_window_set_title(GTK_WINDOW(native_container), safe_title);
     }
 #endif
 }
@@ -989,6 +1115,30 @@ void CsoundDistrhoUI::uiIdle() {
         }
     }
 #else
+    if (isEmbed() && native_container != nullptr && embed_socket_xid != 0 && embed_plug_xid != 0) {
+        GtkWidget *container = GTK_WIDGET(native_container);
+        GdkWindow *gdk_win = gtk_widget_get_window(container);
+        if (gdk_win != nullptr) {
+            const ::Window parent_xid = static_cast<::Window>(getParentWindowHandle());
+            if (parent_xid != 0) {
+                GdkDisplay *gdk_dpy = gdk_window_get_display(gdk_win);
+                Display *dpy = GDK_DISPLAY_XDISPLAY(gdk_dpy);
+                gdk_x11_display_error_trap_push(gdk_dpy);
+                ::Window root = 0;
+                int x = 0, y = 0;
+                unsigned int w = 0, h = 0, border = 0, depth = 0;
+                const int ok = XGetGeometry(dpy, parent_xid, &root, &x, &y, &w, &h, &border, &depth);
+                if (ok != 0 && w > 1 && h > 1 && (w != last_embed_width || h != last_embed_height)) {
+                    last_embed_width = w;
+                    last_embed_height = h;
+                    XResizeWindow(dpy, static_cast<::Window>(embed_socket_xid), w, h);
+                    XResizeWindow(dpy, static_cast<::Window>(embed_plug_xid), w, h);
+                    XFlush(dpy);
+                }
+                gdk_x11_display_error_trap_pop_ignored(gdk_dpy);
+            }
+        }
+    }
     while (gtk_events_pending()) {
         gtk_main_iteration_do(FALSE);
     }
