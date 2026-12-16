@@ -8,7 +8,7 @@
     rdfs:seeAlso <csound-distrho_dsp.ttl> .
 
 <https://github.com/nonameentername/csound-distrho#DPF_UI>
-    a ui:UI ;
+    a ui:X11UI ;
     ui:binary <csound-distrho_ui.so> ;
     rdfs:seeAlso <csound-distrho_ui.ttl> .
 

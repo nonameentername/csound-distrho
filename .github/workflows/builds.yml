@@ -129,7 +129,6 @@ jobs:
           key: macos-artifacts-${{ matrix.environment }}-${{ github.run_id }}
 
   windows-build:
-    if: false
     name: Windows build
     runs-on: ubuntu-latest
     strategy:
@@ -161,21 +160,34 @@ jobs:
         with:
           length: 6
 
+      - name: Cache vcpkg binary cache
+        uses: actions/cache@v4
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-windows-${{ matrix.environment }}-${{ hashFiles('vcpkg.json', 'modules/csound/vcpkg.json') }}
+          restore-keys: |
+            vcpkg-windows-${{ matrix.environment }}-
+            vcpkg-windows-
+
       - name: Build csound-distrho
         uses: nonameentername/docker-run-action@v3
         with:
           image: ghcr.io/nonameentername/csound-distrho-mingw:${{ env.VERSION }}
-          options: -v ${{ github.workspace }}:${{ github.workspace }} --workdir ${{ github.workspace }} -e BUILD_SHA -e TAG_VERSION
+          options: -v ${{ github.workspace }}:${{ github.workspace }} --workdir ${{ github.workspace }} -e BUILD_SHA -e TAG_VERSION -e VCPKG_DEFAULT_BINARY_CACHE
           run: |
+            mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
             ./platform/mingw/build_${{ matrix.environment }}.sh
         env:
           BUILD_SHA: ${{ steps.short-sha.outputs.sha }}
           TAG_VERSION: ${{ steps.tag.outputs.new_tag }}
+          VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-cache
 
       - name: Create cache for build
         uses: actions/cache@v4
         with:
-          path: build/windows/${{ matrix.environment }}
+          path: |
+            build/windows/${{ matrix.environment }}/bin
+            build/windows/${{ matrix.environment }}/lv2_ttl_generator.exe
           key: windows-artifacts-${{ matrix.environment }}-${{ github.run_id }}
           enableCrossOsArchive: true
 
@@ -236,7 +248,9 @@ jobs:
       - name: Restore cached Windows artifacts
         uses: actions/cache/restore@v4
         with:
-          path: build/windows/debug
+          path: |
+            build/windows/debug/bin
+            build/windows/debug/lv2_ttl_generator.exe
           key: windows-artifacts-debug-${{ github.run_id }}
           enableCrossOsArchive: true
 
@@ -336,14 +350,20 @@ jobs:
       - name: Restore cached Windows artifacts (debug)
         uses: actions/cache/restore@v4
         with:
-          path: build/windows/debug
+          path: |
+            build/windows/debug/bin
+            build/windows/debug/lv2_ttl_generator.exe
           key: windows-artifacts-debug-${{ github.run_id }}
+          enableCrossOsArchive: true
 
       - name: Restore cached Windows artifacts (release)
         uses: actions/cache/restore@v4
         with:
-          path: build/windows/release
+          path: |
+            build/windows/release/bin
+            build/windows/release/lv2_ttl_generator.exe
           key: windows-artifacts-release-${{ github.run_id }}
+          enableCrossOsArchive: true
 
       - name: Update minor version
         id: tag
