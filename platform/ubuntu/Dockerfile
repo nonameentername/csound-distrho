@@ -19,6 +19,8 @@ RUN apt update -y && apt install -y \
     libcairo2-dev \
     libdbus-1-dev \
     libgl1-mesa-dev \
+    libgtk-3-dev \
+    libwebkit2gtk-4.1-dev \
     liblo-dev \
     libpulse-dev \
     libsdl2-dev \

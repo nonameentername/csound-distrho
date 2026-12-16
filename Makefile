@@ -17,29 +17,41 @@ format:
 
 .PHONY: lv2-debug
 lv2-debug:
-	cp distrho_plugin_info.json default.csd build/linux/debug/bin/csound-distrho.lv2 && \
-		cd build/linux/debug && \
-		cmake --build . --parallel && \
-		rm -rf ~/.lv2/csound-distrho.lv2 && \
-		cp -r bin/csound-distrho.lv2/ ~/.lv2 && \
-		jalv -s https://github.com/nonameentername/csound-distrho
+	@if [ -f build/linux/debug/Makefile ]; then \
+		$(MAKE) shell-ubuntu SHELL_COMMAND='cmake --build build/linux/debug --parallel'; \
+	else \
+		$(MAKE) ubuntu-debug; \
+	fi
+	cp -a distrho_plugin_info.json default.csd ui build/linux/debug/bin/csound-distrho.lv2
+	mkdir -p ~/.lv2
+	rm -rf ~/.lv2/csound-distrho.lv2
+	cp -a build/linux/debug/bin/csound-distrho.lv2 ~/.lv2/
+	jalv -s https://github.com/nonameentername/csound-distrho
 
 .PHONY: lv2
 lv2:
-	cp distrho_plugin_info.json default.csd build/linux/release/bin/csound-distrho.lv2 && \
-		cd build/linux/release && \
-		cmake --build . --parallel && \
-		rm -rf ~/.lv2/csound-distrho.lv2 && \
-		cp -r bin/csound-distrho.lv2/ ~/.lv2 && \
-		jalv -s https://github.com/nonameentername/csound-distrho
+	@if [ -f build/linux/release/Makefile ]; then \
+		$(MAKE) shell-ubuntu SHELL_COMMAND='cmake --build build/linux/release --parallel'; \
+	else \
+		$(MAKE) ubuntu-release; \
+	fi
+	cp -a distrho_plugin_info.json default.csd ui build/linux/release/bin/csound-distrho.lv2
+	mkdir -p ~/.lv2
+	rm -rf ~/.lv2/csound-distrho.lv2
+	cp -a build/linux/release/bin/csound-distrho.lv2 ~/.lv2/
+	jalv -s https://github.com/nonameentername/csound-distrho
 
 .PHONY: vst3
 vst3:
-	cp distrho_plugin_info.json default.csd build/linux/debug/bin/csound-distrho.vst3/Contents/x86_64-linux && \
-		cd build/linux/debug && \
-		cmake --build . --parallel && \
-		rm -rf ~/.vst3/csound-distrho.vst3 && \
-		cp -r bin/csound-distrho.vst3/ ~/.vst3
+	@if [ -f build/linux/debug/Makefile ]; then \
+		$(MAKE) shell-ubuntu SHELL_COMMAND='cmake --build build/linux/debug --parallel'; \
+	else \
+		$(MAKE) ubuntu-debug; \
+	fi
+	cp -a distrho_plugin_info.json default.csd ui build/linux/debug/bin/csound-distrho.vst3/Contents/x86_64-linux
+	mkdir -p ~/.vst3
+	rm -rf ~/.vst3/csound-distrho.vst3
+	cp -a build/linux/debug/bin/csound-distrho.vst3 ~/.vst3/
 
 ifeq ($(UNAME), Windows)
     UID=1000

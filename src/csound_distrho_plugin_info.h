@@ -35,6 +35,15 @@ struct DistrhoAudioPort {
     int group_id = -1;
 };
 
+struct DistrhoUIInfo {
+    int width = DISTRHO_UI_DEFAULT_WIDTH;
+    int height = DISTRHO_UI_DEFAULT_HEIGHT;
+    bool resizable = true;
+    bool debug = false;
+    std::string root = "ui";
+    std::string entry = "index.html";
+};
+
 class DistrhoPluginInfo {
 private:
     std::string filename = "distrho_plugin_info.json";
@@ -50,6 +59,7 @@ public:
     std::string version = "0.0.1";
     std::string unique_id = "csnd";
     std::string csd = "default.csd";
+    DistrhoUIInfo ui;
 
     std::vector<DistrhoParameter> parameters;
     std::vector<DistrhoAudioPort> input_ports;

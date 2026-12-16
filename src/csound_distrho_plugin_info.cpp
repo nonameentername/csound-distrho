@@ -153,6 +153,34 @@ void DistrhoPluginInfo::load() {
         csd = boost::json::value_to<std::string>(obj.at("csd"));
     }
 
+    if (obj.contains("ui") && obj.at("ui").is_object()) {
+        boost::json::object &ui_obj = obj.at("ui").as_object();
+
+        if (ui_obj.contains("width")) {
+            ui.width = boost::json::value_to<int>(ui_obj.at("width"));
+        }
+
+        if (ui_obj.contains("height")) {
+            ui.height = boost::json::value_to<int>(ui_obj.at("height"));
+        }
+
+        if (ui_obj.contains("resizable")) {
+            ui.resizable = boost::json::value_to<bool>(ui_obj.at("resizable"));
+        }
+
+        if (ui_obj.contains("debug")) {
+            ui.debug = boost::json::value_to<bool>(ui_obj.at("debug"));
+        }
+
+        if (ui_obj.contains("root")) {
+            ui.root = boost::json::value_to<std::string>(ui_obj.at("root"));
+        }
+
+        if (ui_obj.contains("entry")) {
+            ui.entry = boost::json::value_to<std::string>(ui_obj.at("entry"));
+        }
+    }
+
     if (obj.contains("parameters")) {
         boost::json::array &parameters_array = obj.at("parameters").as_array();
         parameters.resize(parameters_array.size());
