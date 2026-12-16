@@ -8,8 +8,7 @@
                       ui:showInterface ,
                       <http://kxstudio.sf.net/ns/lv2ext/programs#UIInterface> ;
 
-    lv2:optionalFeature ui:noUserResize ,
-                        ui:parent ,
+    lv2:optionalFeature ui:parent ,
                         ui:touch ,
                         ui:requestValue ;
 

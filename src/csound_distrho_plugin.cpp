@@ -141,6 +141,45 @@ void CsoundDistrhoPlugin::push_midi_in(const MidiEvent &event) {
     midi_in_queue.insert(midi_in_queue.end(), bytes, bytes + event.size);
 }
 
+void CsoundDistrhoPlugin::track_midi_note_event(const MidiEvent &event) {
+    const uint8_t *bytes = event.size > MidiEvent::kDataSize ? event.dataExt : event.data;
+    if (bytes == nullptr || event.size < 2) {
+        return;
+    }
+
+    const uint8_t status = bytes[0] & 0xF0;
+    if (status == 0x90 && event.size >= 3) {
+        const uint8_t note = bytes[1] & 0x7F;
+        const uint8_t vel = bytes[2] & 0x7F;
+        if (vel > 0) {
+            if (note < 64) {
+                active_notes_lo.fetch_or(uint64_t(1) << note, std::memory_order_relaxed);
+            } else {
+                active_notes_hi.fetch_or(uint64_t(1) << (note - 64), std::memory_order_relaxed);
+            }
+        } else {
+            if (note < 64) {
+                active_notes_lo.fetch_and(~(uint64_t(1) << note), std::memory_order_relaxed);
+            } else {
+                active_notes_hi.fetch_and(~(uint64_t(1) << (note - 64)), std::memory_order_relaxed);
+            }
+        }
+    } else if (status == 0x80) {
+        const uint8_t note = bytes[1] & 0x7F;
+        if (note < 64) {
+            active_notes_lo.fetch_and(~(uint64_t(1) << note), std::memory_order_relaxed);
+        } else {
+            active_notes_hi.fetch_and(~(uint64_t(1) << (note - 64)), std::memory_order_relaxed);
+        }
+    } else if (status == 0xB0) {
+        const uint8_t cc = bytes[1] & 0x7F;
+        if (cc == 120 || cc == 123) {
+            active_notes_lo.store(0, std::memory_order_relaxed);
+            active_notes_hi.store(0, std::memory_order_relaxed);
+        }
+    }
+}
+
 void CsoundDistrhoPlugin::init_csound(double sample_rate) {
     std::lock_guard<std::mutex> lock(csound_mutex);
 
@@ -289,6 +328,21 @@ void CsoundDistrhoPlugin::initAudioPort(const bool input, const uint32_t index, 
 void CsoundDistrhoPlugin::initParameter(const uint32_t index, Parameter &parameter) {
     if (index < state->parameters.size()) {
         parameter = *state->parameters[index];
+        return;
+    }
+
+    const uint32_t midi_idx = index - static_cast<uint32_t>(state->parameters.size());
+    if (midi_idx < MIDI_NOTE_MASK_PARAM_COUNT) {
+        char name_buf[32];
+        char sym_buf[32];
+        std::snprintf(name_buf, sizeof(name_buf), "Active MIDI Notes %u", midi_idx);
+        std::snprintf(sym_buf, sizeof(sym_buf), "_midi_notes_%u", midi_idx);
+        parameter.hints = kParameterIsOutput | kParameterIsInteger;
+        parameter.name = name_buf;
+        parameter.symbol = sym_buf;
+        parameter.ranges.def = 0.0f;
+        parameter.ranges.min = 0.0f;
+        parameter.ranges.max = static_cast<float>((1u << MIDI_NOTE_MASK_BITS_PER_PARAM) - 1u);
     }
 }
 
@@ -296,6 +350,26 @@ float CsoundDistrhoPlugin::getParameterValue(const uint32_t index) const {
     if (index < state->parameter_values.size()) {
         return state->parameter_values[index];
     }
+
+    const uint32_t midi_idx = index - static_cast<uint32_t>(state->parameters.size());
+    if (midi_idx < MIDI_NOTE_MASK_PARAM_COUNT) {
+        const uint64_t lo = active_notes_lo.load(std::memory_order_relaxed);
+        const uint64_t hi = active_notes_hi.load(std::memory_order_relaxed);
+        const uint32_t start_note = midi_idx * MIDI_NOTE_MASK_BITS_PER_PARAM;
+        uint32_t mask = 0;
+        for (uint32_t bit = 0; bit < MIDI_NOTE_MASK_BITS_PER_PARAM; ++bit) {
+            const uint32_t note = start_note + bit;
+            if (note >= 128) {
+                break;
+            }
+            const bool active = note < 64 ? ((lo >> note) & 1ULL) != 0 : ((hi >> (note - 64)) & 1ULL) != 0;
+            if (active) {
+                mask |= (1u << bit);
+            }
+        }
+        return static_cast<float>(mask);
+    }
+
     return 0.0f;
 }
 
@@ -315,6 +389,8 @@ void CsoundDistrhoPlugin::activate() {
 }
 
 void CsoundDistrhoPlugin::deactivate() {
+    active_notes_lo.store(0, std::memory_order_relaxed);
+    active_notes_hi.store(0, std::memory_order_relaxed);
     cleanup_csound();
 }
 
@@ -373,7 +449,8 @@ void CsoundDistrhoPlugin::run(const float **inputs, float **outputs, uint32_t nu
     for (uint32_t i = 0; i < numSamples; ++i) {
         if (spin != nullptr && csound_in_channels > 0) {
             for (int ch = 0; ch < csound_in_channels; ++ch) {
-                const float sample = (ch < num_inputs && inputs != nullptr && inputs[ch] != nullptr) ? inputs[ch][i] : 0.0f;
+                const float sample =
+                    (ch < num_inputs && inputs != nullptr && inputs[ch] != nullptr) ? inputs[ch][i] : 0.0f;
                 spin[ksmps_pos * csound_in_channels + ch] = static_cast<cs_float>(sample * csound_0dbfs);
             }
         }
@@ -395,6 +472,7 @@ void CsoundDistrhoPlugin::run(const float **inputs, float **outputs, uint32_t nu
         ++ksmps_pos;
         if (ksmps_pos >= ksmps) {
             while (midi_idx < midiEventCount && midiEvents[midi_idx].frame <= i) {
+                track_midi_note_event(midiEvents[midi_idx]);
                 push_midi_in(midiEvents[midi_idx]);
                 ++midi_idx;
             }
@@ -414,6 +492,7 @@ void CsoundDistrhoPlugin::run(const float **inputs, float **outputs, uint32_t nu
     }
 
     while (midi_idx < midiEventCount) {
+        track_midi_note_event(midiEvents[midi_idx]);
         push_midi_in(midiEvents[midi_idx]);
         ++midi_idx;
     }
@@ -480,7 +559,7 @@ Plugin *createPlugin() {
         state->programs.push_back(program);
     }
 
-    CsoundDistrhoPlugin *const plugin = new CsoundDistrhoPlugin(state, parameter_count, program_count, state_count);
+    CsoundDistrhoPlugin *const plugin = new CsoundDistrhoPlugin(state, parameter_count + 6, program_count, state_count);
 
     delete plugin_info;
 

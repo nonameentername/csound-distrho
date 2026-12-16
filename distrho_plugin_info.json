@@ -55,6 +55,14 @@
     "default"
   ],
   "state_values": {},
+  "ui": {
+    "debug": false,
+    "entry": "index.html",
+    "height": 240,
+    "resizable": true,
+    "root": "ui",
+    "width": 920
+  },
   "unique_id": "CSnd",
   "uri": "https://github.com/nonameentername/csound-distrho",
   "version": "0.0.1"

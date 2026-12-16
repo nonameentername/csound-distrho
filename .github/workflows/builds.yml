@@ -192,12 +192,12 @@ jobs:
 
       - name: Verify LV2
         run: |
-          cp distrho_plugin_info.json default.csd build/linux/debug/bin/csound-distrho.lv2
+          cp -r distrho_plugin_info.json default.csd ui build/linux/debug/bin/csound-distrho.lv2
           ./pluginval --strictness-level 5 --skip-gui-tests build/linux/debug/bin/csound-distrho.lv2
 
       - name: Verify VST3
         run: |
-          cp distrho_plugin_info.json default.csd build/linux/debug/bin/csound-distrho.vst3/Contents/x86_64-linux
+          cp -r distrho_plugin_info.json default.csd ui build/linux/debug/bin/csound-distrho.vst3/Contents/x86_64-linux
           ./pluginval --strictness-level 5 --skip-gui-tests build/linux/debug/bin/csound-distrho.vst3
 
   verify-windows-build:
@@ -231,13 +231,13 @@ jobs:
         run: |
           cp build/windows/debug/bin/csound7_64.dll build/windows/debug/bin/lib*.dll build/windows/debug/bin/csound-distrho.lv2
           cp templates/lv2/windows/*.ttl build/windows/debug/bin/csound-distrho.lv2
-          cp distrho_plugin_info.json default.csd build/windows/debug/bin/csound-distrho.lv2
+          cp -r distrho_plugin_info.json default.csd ui build/windows/debug/bin/csound-distrho.lv2
           ./pluginval.exe --strictness-level 5 --skip-gui-tests build/windows/debug/bin/csound-distrho.lv2
 
       - name: Verify VST3
         run: |
           cp build/windows/debug/bin/csound7_64.dll build/windows/debug/bin/lib*.dll build/windows/debug/bin/csound-distrho.vst3/Contents/x86_64-win
-          cp distrho_plugin_info.json default.csd build/windows/debug/bin/csound-distrho.vst3/Contents/x86_64-win
+          cp -r distrho_plugin_info.json default.csd ui build/windows/debug/bin/csound-distrho.vst3/Contents/x86_64-win
           ./pluginval.exe --strictness-level 5 --skip-gui-tests build/windows/debug/bin/csound-distrho.vst3
 
   verify-macos-build:
@@ -266,12 +266,12 @@ jobs:
       - name: Verify LV2
         run: |
           cp templates/lv2/macos/*.ttl build/macos/debug/bin/csound-distrho.lv2
-          cp distrho_plugin_info.json default.csd build/macos/debug/bin/csound-distrho.lv2
+          cp -r distrho_plugin_info.json default.csd ui build/macos/debug/bin/csound-distrho.lv2
           ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --skip-gui-tests build/macos/debug/bin/csound-distrho.lv2
 
       - name: Verify VST3
         run: |
-          cp distrho_plugin_info.json default.csd build/macos/debug/bin/csound-distrho.vst3/Contents/MacOS
+          cp -r distrho_plugin_info.json default.csd ui build/macos/debug/bin/csound-distrho.vst3/Contents/MacOS
           ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --skip-gui-tests build/macos/debug/bin/csound-distrho.vst3
 
   publish_artifacts:

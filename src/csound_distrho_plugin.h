@@ -5,6 +5,7 @@
 
 #include <csound.hpp>
 
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -53,9 +54,15 @@ private:
     size_t midi_in_read_pos = 0;
     std::vector<MidiEvent> midi_out_queue;
 
+    static constexpr uint32_t MIDI_NOTE_MASK_PARAM_COUNT = 6;
+    static constexpr uint32_t MIDI_NOTE_MASK_BITS_PER_PARAM = 22;
+    std::atomic<uint64_t> active_notes_lo{0};
+    std::atomic<uint64_t> active_notes_hi{0};
+
     void init_csound(double sample_rate);
     void cleanup_csound();
     void push_midi_in(const MidiEvent &event);
+    void track_midi_note_event(const MidiEvent &event);
 
     static int32_t open_midi_in_callback(CSOUND *csound, void **userData, const char *devName);
     static int32_t read_midi_data_callback(CSOUND *csound, void *userData, unsigned char *mbuf, int nbytes);

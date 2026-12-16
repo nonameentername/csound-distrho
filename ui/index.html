@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CsoundDistrho</title>
+  <style>
+    :root {
+      --bg: #111319;
+      --surface: #1a1e28;
+      --border: #2c3446;
+      --text: #e8edf7;
+      --muted: #8b95ab;
+      --accent: #5294ff;
+      --accent-glow: rgba(82, 148, 255, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      padding: 14px;
+      gap: 12px;
+    }
+
+    header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+
+    .title {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    .meta {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .params-panel {
+      flex: 1;
+      min-height: 44px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      overflow-y: auto;
+    }
+
+    .params {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .param-row {
+      display: grid;
+      grid-template-columns: 110px 1fr 60px;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .param-name {
+      font-size: 13px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .param-slider {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .param-value {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .keyboard-panel {
+      flex: 0 0 auto;
+      display: flex;
+      height: clamp(80px, 11.5vw, 125px);
+      padding: 8px;
+    }
+
+    .keyboard {
+      position: relative;
+      flex: 1;
+      display: flex;
+      width: 100%;
+      height: 100%;
+      background: #0b0d12;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .key-white {
+      flex: 1;
+      height: 100%;
+      background: linear-gradient(180deg, #f4f7fd 0%, #dce2ef 100%);
+      border-right: 1px solid #96a0b5;
+      border-bottom: 1px solid #96a0b5;
+      border-radius: 0 0 3px 3px;
+      cursor: pointer;
+      transition: background 40ms ease;
+    }
+
+    .key-white:last-of-type {
+      border-right: none;
+    }
+
+    .key-white.active {
+      background: linear-gradient(180deg, #8bb7ff 0%, #4689ff 100%);
+      box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.25);
+    }
+
+    .key-black {
+      position: absolute;
+      top: 0;
+      height: 60%;
+      background: linear-gradient(180deg, #272d3b 0%, #10131a 100%);
+      border: 1px solid #080a0f;
+      border-top: none;
+      border-radius: 0 0 3px 3px;
+      z-index: 2;
+      cursor: pointer;
+      transition: background 40ms ease;
+    }
+
+    .key-black.active {
+      background: linear-gradient(180deg, #62a0ff 0%, #2a63cc 100%);
+      box-shadow: 0 0 8px var(--accent-glow);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div id="plugin-name" class="title">CsoundDistrho</div>
+      <div id="plugin-meta" class="meta">Csound + WebView UI</div>
+    </header>
+
+    <section class="panel params-panel">
+      <div id="params" class="params"></div>
+    </section>
+
+    <section class="panel keyboard-panel">
+      <div id="keyboard" class="keyboard"></div>
+    </section>
+  </div>
+
+  <script>
+    (async function () {
+      const api = window.csoundDistrho;
+
+      const paramsEl = document.getElementById('params');
+      const controls = new Map();
+
+      if (api) {
+        const info = await api.getPluginInfo();
+        const values = await api.getParameters();
+
+        document.getElementById('plugin-name').textContent = info.name || 'CsoundDistrho';
+        document.getElementById('plugin-meta').textContent =
+          `${info.description || ''} ${info.version ? 'v' + info.version : ''}`.trim();
+
+        (info.parameters || []).forEach((param, idx) => {
+          const row = document.createElement('div');
+          row.className = 'param-row';
+
+          const nameEl = document.createElement('div');
+          nameEl.className = 'param-name';
+          nameEl.textContent = param.name || param.symbol || `Param ${idx}`;
+          nameEl.title = param.description || '';
+
+          const slider = document.createElement('input');
+          slider.type = 'range';
+          slider.className = 'param-slider';
+          slider.min = param.min;
+          slider.max = param.max;
+          slider.step = (param.max - param.min) / 1000 || 0.001;
+          const initialVal = values[idx] !== undefined ? values[idx] : param.default;
+          slider.value = initialVal;
+
+          const valueEl = document.createElement('div');
+          valueEl.className = 'param-value';
+          const formatVal = (v) => `${Number(v).toFixed(2)}${param.unit ? ' ' + param.unit : ''}`;
+          valueEl.textContent = formatVal(initialVal);
+
+          let editing = false;
+          const startEdit = () => {
+            if (!editing) {
+              editing = true;
+              api.beginEdit(idx);
+            }
+          };
+          const stopEdit = () => {
+            if (editing) {
+              editing = false;
+              api.endEdit(idx);
+            }
+          };
+
+          slider.addEventListener('pointerdown', startEdit);
+          slider.addEventListener('pointerup', stopEdit);
+          slider.addEventListener('pointercancel', stopEdit);
+          slider.addEventListener('blur', stopEdit);
+          slider.addEventListener('input', () => {
+            const v = Number(slider.value);
+            valueEl.textContent = formatVal(v);
+            api.setParameter(idx, v);
+          });
+
+          controls.set(idx, { slider, valueEl, formatVal });
+          row.append(nameEl, slider, valueEl);
+          paramsEl.appendChild(row);
+        });
+
+        api.onParameterChanged(({ index, value }) => {
+          const ctrl = controls.get(index);
+          if (ctrl) {
+            ctrl.slider.value = value;
+            ctrl.valueEl.textContent = ctrl.formatVal(value);
+          }
+        });
+      }
+
+      // Build full 88-key piano keyboard: A0 (MIDI 21) through C8 (MIDI 108)
+      const FIRST_NOTE = 21;
+      const LAST_NOTE = 108;
+      const BLACK_SEMITONES = new Set([1, 3, 6, 8, 10]);
+
+      const kbEl = document.getElementById('keyboard');
+      const keyElements = new Map();
+      const whiteKeys = [];
+      const blackKeys = [];
+
+      for (let note = FIRST_NOTE; note <= LAST_NOTE; note++) {
+        if (BLACK_SEMITONES.has(note % 12)) {
+          blackKeys.push({ note, whiteIndex: whiteKeys.length });
+        } else {
+          whiteKeys.push(note);
+        }
+      }
+
+      const numWhite = whiteKeys.length; // 52 white keys
+      const whiteWidthPct = 100 / numWhite;
+      const blackWidthPct = whiteWidthPct * 0.65;
+
+      const uiNotes = new Set();
+      let midiNotes = new Set();
+
+      const updateKeyHighlight = (note) => {
+        const el = keyElements.get(note);
+        if (!el) return;
+        el.classList.toggle('active', uiNotes.has(note) || midiNotes.has(note));
+      };
+
+      const uiNoteOn = (note) => {
+        if (uiNotes.has(note)) return;
+        uiNotes.add(note);
+        if (api) api.sendNote(0, note, 100);
+        updateKeyHighlight(note);
+      };
+
+      const uiNoteOff = (note) => {
+        if (!uiNotes.has(note)) return;
+        uiNotes.delete(note);
+        if (api) api.sendNote(0, note, 0);
+        updateKeyHighlight(note);
+      };
+
+      let pointerDown = false;
+      let pointerNote = null;
+
+      const noteFromPoint = (x, y) => {
+        const target = document.elementFromPoint(x, y);
+        if (!target || !target.dataset || target.dataset.note === undefined) {
+          return null;
+        }
+        return Number(target.dataset.note);
+      };
+
+      whiteKeys.forEach((note) => {
+        const el = document.createElement('div');
+        el.className = 'key-white';
+        el.dataset.note = String(note);
+        keyElements.set(note, el);
+        kbEl.appendChild(el);
+      });
+
+      blackKeys.forEach(({ note, whiteIndex }) => {
+        const el = document.createElement('div');
+        el.className = 'key-black';
+        el.dataset.note = String(note);
+        el.style.width = `${blackWidthPct}%`;
+        el.style.left = `${whiteIndex * whiteWidthPct - blackWidthPct / 2}%`;
+        keyElements.set(note, el);
+        kbEl.appendChild(el);
+      });
+
+      kbEl.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        kbEl.setPointerCapture(e.pointerId);
+        pointerDown = true;
+        const note = noteFromPoint(e.clientX, e.clientY);
+        if (note !== null) {
+          pointerNote = note;
+          uiNoteOn(note);
+        }
+      });
+
+      kbEl.addEventListener('pointermove', (e) => {
+        if (!pointerDown) return;
+        const note = noteFromPoint(e.clientX, e.clientY);
+        if (note !== pointerNote) {
+          if (pointerNote !== null) uiNoteOff(pointerNote);
+          pointerNote = note;
+          if (pointerNote !== null) uiNoteOn(pointerNote);
+        }
+      });
+
+      const releasePointer = () => {
+        if (!pointerDown) return;
+        pointerDown = false;
+        if (pointerNote !== null) {
+          uiNoteOff(pointerNote);
+          pointerNote = null;
+        }
+      };
+
+      kbEl.addEventListener('pointerup', releasePointer);
+      kbEl.addEventListener('pointercancel', releasePointer);
+
+      // Computer keyboard shortcut octave (C4-C5)
+      const keyBinding = new Map([
+        ['a', 60], ['w', 61], ['s', 62], ['e', 63], ['d', 64],
+        ['f', 65], ['t', 66], ['g', 67], ['y', 68], ['h', 69],
+        ['u', 70], ['j', 71], ['k', 72]
+      ]);
+
+      window.addEventListener('keydown', (e) => {
+        if (e.repeat) return;
+        const note = keyBinding.get(e.key.toLowerCase());
+        if (note !== undefined) uiNoteOn(note);
+      });
+      window.addEventListener('keyup', (e) => {
+        const note = keyBinding.get(e.key.toLowerCase());
+        if (note !== undefined) uiNoteOff(note);
+      });
+      window.addEventListener('blur', () => {
+        releasePointer();
+        for (const note of Array.from(uiNotes)) uiNoteOff(note);
+      });
+
+      // Live MIDI highlight updates from the DSP/host
+      if (api) {
+        const applyMidiNotes = (notes) => {
+          const next = new Set(notes || []);
+          const changed = new Set([...midiNotes, ...next]);
+          midiNotes = next;
+          for (const note of changed) updateKeyHighlight(note);
+        };
+
+        applyMidiNotes(await api.getActiveNotes());
+        api.onMidiNotesChanged(applyMidiNotes);
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -93,25 +93,15 @@ endif()
 dpf_add_plugin(csound-distrho
     TARGETS ${PLUGIN_FORMATS}
     NO_SHARED_RESOURCES
-    UI_TYPE opengl
-    NO_USE_FILE_BROWSER
+    UI_TYPE external
+    FILES_COMMON
+        src/csound_distrho_utils.cpp
+        src/csound_distrho_plugin_info.cpp
+        src/godot_distrho_dynamic_info.cpp
     FILES_DSP
         src/csound_distrho_plugin.cpp
-        src/csound_distrho_utils.cpp
-        src/csound_distrho_plugin_info.cpp
-        src/godot_distrho_dynamic_info.cpp
     FILES_UI
-        src/csound_distrho_gui_widget.cpp
         src/csound_distrho_ui.cpp
-        src/csound_distrho_utils.cpp
-        src/csound_distrho_plugin_info.cpp
-        src/godot_distrho_dynamic_info.cpp
-)
-
-target_compile_definitions(dgl-opengl PUBLIC
-    DGL_NAMESPACE=CsoundDGL
-    DGL_WINDOWS_ICON_ID=401
-    NVG_FONT_TEXTURE_FLAGS=NVG_IMAGE_NEAREST
 )
 
 target_include_directories(csound-distrho PUBLIC
@@ -119,26 +109,32 @@ target_include_directories(csound-distrho PUBLIC
     ${CMAKE_BINARY_DIR}
 )
 
+target_link_libraries(csound-distrho PUBLIC
+    ${CMAKE_THREAD_LIBS_INIT}
+    Boost::json
+)
+
+# Csound DSP dependency
 if(OSXCROSS_TARGET OR APPLE)
-    target_include_directories(csound-distrho PUBLIC
+    target_include_directories(csound-distrho-dsp PUBLIC
         "${CSOUND_PREFIX}/Library/Frameworks/CsoundLib64.framework/Headers"
     )
-    target_link_options(csound-distrho PUBLIC
+    target_link_options(csound-distrho-dsp PUBLIC
         "-F${CSOUND_PREFIX}/Library/Frameworks"
         "-Wl,-rpath,@loader_path"
         "-Wl,-rpath,@loader_path/../Frameworks"
     )
-    target_link_libraries(csound-distrho PUBLIC
+    target_link_libraries(csound-distrho-dsp PUBLIC
         "-framework CsoundLib64"
     )
 elseif(MINGW)
-    target_include_directories(csound-distrho PUBLIC
+    target_include_directories(csound-distrho-dsp PUBLIC
         "${CSOUND_PREFIX}/include/csound"
     )
-    target_link_directories(csound-distrho PUBLIC
+    target_link_directories(csound-distrho-dsp PUBLIC
         "${CSOUND_PREFIX}/lib"
     )
-    target_link_libraries(csound-distrho PUBLIC
+    target_link_libraries(csound-distrho-dsp PUBLIC
         csound7_64
     )
 else()
@@ -148,25 +144,67 @@ else()
         set(CSOUND_LIB_DIR "${CSOUND_PREFIX}/lib")
     endif()
 
-    target_include_directories(csound-distrho PUBLIC
+    target_include_directories(csound-distrho-dsp PUBLIC
         "${CSOUND_PREFIX}/include/csound"
     )
-    target_link_directories(csound-distrho PUBLIC
+    target_link_directories(csound-distrho-dsp PUBLIC
         "${CSOUND_LIB_DIR}"
     )
-    target_link_options(csound-distrho PUBLIC
+    target_link_options(csound-distrho-dsp PUBLIC
         "-Wl,-rpath,$ORIGIN"
         "-Wl,-rpath,${CSOUND_LIB_DIR}"
     )
-    target_link_libraries(csound-distrho PUBLIC
+    target_link_libraries(csound-distrho-dsp PUBLIC
         csound64
     )
 endif()
 
-target_link_libraries(csound-distrho PUBLIC
-    ${CMAKE_THREAD_LIBS_INIT}
-    Boost::json
+# CHOC WebView UI dependencies
+target_include_directories(csound-distrho-ui PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/modules/choc"
 )
+
+if(OSXCROSS_TARGET OR APPLE)
+    target_link_libraries(csound-distrho-ui PUBLIC
+        "-framework Cocoa"
+        "-framework WebKit"
+    )
+elseif(MINGW)
+    target_link_libraries(csound-distrho-ui PUBLIC
+        ole32
+        oleaut32
+        shlwapi
+        version
+        advapi32
+        user32
+        gdi32
+    )
+else()
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(GTK3 REQUIRED gtk+-3.0)
+    pkg_check_modules(WEBKIT2GTK QUIET webkit2gtk-4.1)
+    if(NOT WEBKIT2GTK_FOUND)
+        pkg_check_modules(WEBKIT2GTK REQUIRED webkit2gtk-4.0)
+    endif()
+
+    target_include_directories(csound-distrho-ui PUBLIC
+        ${GTK3_INCLUDE_DIRS}
+        ${WEBKIT2GTK_INCLUDE_DIRS}
+    )
+    target_link_directories(csound-distrho-ui PUBLIC
+        ${GTK3_LIBRARY_DIRS}
+        ${WEBKIT2GTK_LIBRARY_DIRS}
+    )
+    target_link_libraries(csound-distrho-ui PUBLIC
+        ${GTK3_LIBRARIES}
+        ${WEBKIT2GTK_LIBRARIES}
+    )
+    # GLib/GTK3/WebKitGTK register types and background threads (e.g. VBlankMonitor)
+    # that cannot survive dlclose() while the host process is still exiting.
+    target_link_options(csound-distrho-ui PUBLIC
+        "-Wl,-z,nodelete"
+    )
+endif()
 
 if(ENABLE_ASAN AND UNIX)
     message(STATUS "Building with AddressSanitizer instrumentation")
