@@ -1,0 +1,60 @@
+{
+  "description": "Csound DISTRHO plugin",
+  "homepage": "https://github.com/nonameentername/csound-distrho",
+  "input_ports": [
+    {
+      "group_id": -3,
+      "hints": 0,
+      "name": "Input Left",
+      "symbol": "input_left"
+    },
+    {
+      "group_id": -3,
+      "hints": 0,
+      "name": "Input Right",
+      "symbol": "input_right"
+    }
+  ],
+  "label": "csound-distrho",
+  "license": "MIT",
+  "maker": "csound-distrho",
+  "name": "CsoundDistrho",
+  "output_ports": [
+    {
+      "group_id": -3,
+      "hints": 0,
+      "name": "Output Left",
+      "symbol": "output_left"
+    },
+    {
+      "group_id": -3,
+      "hints": 0,
+      "name": "Output Right",
+      "symbol": "output_right"
+    }
+  ],
+  "parameters": [
+    {
+      "default_value": 0.5,
+      "description": "Volume used to change how loud sound is played",
+      "designation": 0,
+      "enumeration_values": {},
+      "group_id": -1,
+      "hints": 0,
+      "max_value": 1.0,
+      "midi_cc": 0,
+      "min_value": 0.0,
+      "name": "Volume",
+      "short_name": "vol",
+      "symbol": "V",
+      "unit": "dB"
+    }
+  ],
+  "programs": [
+    "default"
+  ],
+  "state_values": {},
+  "unique_id": "CSnd",
+  "uri": "https://github.com/nonameentername/csound-distrho",
+  "version": "0.0.1"
+}

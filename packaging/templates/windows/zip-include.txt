@@ -1,0 +1,5 @@
+templates/*
+build/windows/debug/bin/*
+build/windows/debug/lv2_ttl_generator.exe
+build/windows/release/bin/*
+build/windows/release/lv2_ttl_generator.exe

@@ -1,0 +1,5 @@
+templates/*
+build/linux/debug/bin/*
+build/linux/debug/lv2_ttl_generator
+build/linux/release/bin/*
+build/linux/release/lv2_ttl_generator

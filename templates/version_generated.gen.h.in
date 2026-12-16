@@ -1,0 +1,7 @@
+#ifndef VERSION_GENERATED_GEN_H
+#define VERSION_GENERATED_GEN_H
+
+#define CSOUND_DISTRHO_VERSION "${version}"
+#define CSOUND_DISTRHO_BUILD "${build}"
+
+#endif // VERSION_GENERATED_GEN_H

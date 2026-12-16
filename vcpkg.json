@@ -1,0 +1,7 @@
+{
+  "name": "csound-distrho",
+  "version": "0.0.1",
+  "dependencies": [
+    "boost-json"
+  ]
+}

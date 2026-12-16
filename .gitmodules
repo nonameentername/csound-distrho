@@ -1,0 +1,6 @@
+[submodule "modules/dpf"]
+	path = modules/dpf
+	url = https://github.com/nonameentername/DPF.git
+[submodule "vcpkg"]
+	path = modules/vcpkg
+	url = https://github.com/microsoft/vcpkg.git

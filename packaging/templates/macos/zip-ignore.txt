@@ -1,0 +1,2 @@
+build/osxcross-arm64/*
+build/osxcross-x86_64/*

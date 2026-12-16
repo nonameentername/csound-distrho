@@ -1,0 +1,5 @@
+templates/*
+build/macos/debug/bin/*
+build/macos/debug/lv2_ttl_generator
+build/macos/release/bin/*
+build/macos/release/lv2_ttl_generator
