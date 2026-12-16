@@ -4,3 +4,7 @@
 [submodule "vcpkg"]
 	path = modules/vcpkg
 	url = https://github.com/microsoft/vcpkg.git
+[submodule "modules/csound"]
+	path = modules/csound
+	url = https://github.com/csound/csound.git
+	branch = develop

@@ -149,6 +149,10 @@ void DistrhoPluginInfo::load() {
         unique_id = boost::json::value_to<std::string>(obj.at("unique_id"));
     }
 
+    if (obj.contains("csd")) {
+        csd = boost::json::value_to<std::string>(obj.at("csd"));
+    }
+
     if (obj.contains("parameters")) {
         boost::json::array &parameters_array = obj.at("parameters").as_array();
         parameters.resize(parameters_array.size());

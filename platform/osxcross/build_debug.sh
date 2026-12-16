@@ -9,9 +9,39 @@ $(eval /osxcross/tools/osxcross_conf.sh)
 export MACOSX_DEPLOYMENT_TARGET=11.0
 
 dir=$(realpath .)
+csound_src=$dir/modules/csound
 export DISTRHO_PATH=$dir
 
+[ -x "$csound_src/vcpkg/vcpkg" ] || "$csound_src/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+[ -x "$dir/modules/vcpkg/vcpkg" ] || "$dir/modules/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+
 for ARCH in x86_64 arm64; do
+    # build csound
+    csound_build=$dir/build/csound/osxcross-$ARCH/debug/_build
+    csound_prefix=$dir/build/csound/osxcross-$ARCH/debug
+
+    mkdir -p $csound_build
+    cd $csound_build
+
+    cmake -DCUSTOM_CMAKE=$csound_src/platform/osxcross/custom-osx.cmake \
+        -DCMAKE_BUILD_TYPE=Debug \
+        -DCMAKE_VERBOSE_MAKEFILE=1 \
+        -DCMAKE_INSTALL_PREFIX:PATH=$csound_prefix \
+        -DCMAKE_SYSTEM_NAME=Darwin \
+        -DUSE_VCPKG=1 \
+        -DOSXCROSS_TARGET_DIR=${OSXCROSS_TARGET_DIR} \
+        -DOSXCROSS_SDK=${OSXCROSS_SDK} \
+        -DOSXCROSS_TARGET=${OSXCROSS_TARGET} \
+        -DCMAKE_OSX_ARCHITECTURES=${ARCH} \
+        -DBUILD_PLUGINS=OFF \
+        -DBUILD_UTILITIES=OFF \
+        -DBUILD_TESTS=OFF \
+        $csound_src
+
+    cmake --build . --parallel
+    cmake --install .
+
+    # build csound-distrho
     build_dir=$dir/build/osxcross-$ARCH/debug
 
     mkdir -p $build_dir
@@ -24,6 +54,7 @@ for ARCH in x86_64 arm64; do
         -DOSXCROSS_SDK=${OSXCROSS_SDK} \
         -DOSXCROSS_TARGET=${OSXCROSS_TARGET} \
         -DCMAKE_OSX_ARCHITECTURES=${ARCH} \
+        -DCSOUND_PREFIX=$csound_prefix \
         $dir
 
     cmake --build . --parallel
@@ -33,3 +64,17 @@ $dir/scripts/lipo-dir.py \
     $dir/build/osxcross-arm64/debug \
     $dir/build/osxcross-x86_64/debug \
     $dir/build/macos/debug
+
+$dir/scripts/lipo-dir.py \
+    $dir/build/csound/osxcross-arm64/debug/Library/Frameworks/CsoundLib64.framework \
+    $dir/build/csound/osxcross-x86_64/debug/Library/Frameworks/CsoundLib64.framework \
+    $dir/build/macos/debug/bin/CsoundLib64.framework
+
+zsign -a $dir/build/macos/debug/bin/CsoundLib64.framework/Versions/Current/CsoundLib64
+zsign -a $dir/build/macos/debug/bin/csound-distrho.lv2/csound-distrho_dsp.dylib
+zsign -a $dir/build/macos/debug/bin/csound-distrho.lv2/csound-distrho_ui.dylib
+zsign -a $dir/build/macos/debug/bin/csound-distrho.vst3/Contents/MacOS/csound-distrho
+
+cp -a $dir/build/macos/debug/bin/CsoundLib64.framework $dir/build/macos/debug/bin/csound-distrho.lv2/
+mkdir -p $dir/build/macos/debug/bin/csound-distrho.vst3/Contents/Frameworks
+cp -a $dir/build/macos/debug/bin/CsoundLib64.framework $dir/build/macos/debug/bin/csound-distrho.vst3/Contents/Frameworks/

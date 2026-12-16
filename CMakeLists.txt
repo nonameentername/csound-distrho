@@ -64,6 +64,20 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 option(ENABLE_ASAN "Enable AddressSanitizer (address,undefined)" OFF)
+set(CSOUND_PREFIX "" CACHE PATH "Path to installed Csound prefix")
+
+if(NOT CSOUND_PREFIX)
+    string(TOLOWER "${CMAKE_BUILD_TYPE}" BUILD_TYPE_LOWER)
+    if(OSXCROSS_TARGET)
+        set(CSOUND_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/build/csound/osxcross-${CMAKE_OSX_ARCHITECTURES}/${BUILD_TYPE_LOWER}")
+    elseif(MINGW)
+        set(CSOUND_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/build/csound/windows/${BUILD_TYPE_LOWER}")
+    else()
+        set(CSOUND_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/build/csound/linux/${BUILD_TYPE_LOWER}")
+    endif()
+endif()
+
+message(STATUS "CSOUND_PREFIX: ${CSOUND_PREFIX}")
 
 add_subdirectory(modules/dpf)
 
@@ -104,6 +118,50 @@ target_include_directories(csound-distrho PUBLIC
     src
     ${CMAKE_BINARY_DIR}
 )
+
+if(OSXCROSS_TARGET OR APPLE)
+    target_include_directories(csound-distrho PUBLIC
+        "${CSOUND_PREFIX}/Library/Frameworks/CsoundLib64.framework/Headers"
+    )
+    target_link_options(csound-distrho PUBLIC
+        "-F${CSOUND_PREFIX}/Library/Frameworks"
+        "-Wl,-rpath,@loader_path"
+        "-Wl,-rpath,@loader_path/../Frameworks"
+    )
+    target_link_libraries(csound-distrho PUBLIC
+        "-framework CsoundLib64"
+    )
+elseif(MINGW)
+    target_include_directories(csound-distrho PUBLIC
+        "${CSOUND_PREFIX}/include/csound"
+    )
+    target_link_directories(csound-distrho PUBLIC
+        "${CSOUND_PREFIX}/lib"
+    )
+    target_link_libraries(csound-distrho PUBLIC
+        csound7_64
+    )
+else()
+    if(EXISTS "${CSOUND_PREFIX}/lib64")
+        set(CSOUND_LIB_DIR "${CSOUND_PREFIX}/lib64")
+    else()
+        set(CSOUND_LIB_DIR "${CSOUND_PREFIX}/lib")
+    endif()
+
+    target_include_directories(csound-distrho PUBLIC
+        "${CSOUND_PREFIX}/include/csound"
+    )
+    target_link_directories(csound-distrho PUBLIC
+        "${CSOUND_LIB_DIR}"
+    )
+    target_link_options(csound-distrho PUBLIC
+        "-Wl,-rpath,$ORIGIN"
+        "-Wl,-rpath,${CSOUND_LIB_DIR}"
+    )
+    target_link_libraries(csound-distrho PUBLIC
+        csound64
+    )
+endif()
 
 target_link_libraries(csound-distrho PUBLIC
     ${CMAKE_THREAD_LIBS_INIT}

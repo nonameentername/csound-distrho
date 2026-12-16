@@ -3,8 +3,12 @@
 
 #include "DistrhoPlugin.hpp"
 
+#include <csound.hpp>
+
+#include <cstdint>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -18,6 +22,7 @@ public:
     std::string maker;
     std::string home_page;
     std::string license;
+    std::string csd;
     uint32_t version = d_version(0, 0, 1);
     int64_t unique_id = d_cconst('c', 's', 'n', 'd');
     std::vector<std::unique_ptr<Parameter>> parameters;
@@ -33,6 +38,31 @@ public:
 class CsoundDistrhoPlugin : public Plugin {
 private:
     CsoundDistrhoPluginState *state;
+    std::unique_ptr<Csound> csound;
+    std::mutex csound_mutex;
+
+    bool csound_ready = false;
+    double current_sample_rate = 44100.0;
+    int ksmps = 32;
+    int ksmps_pos = 0;
+    int csound_in_channels = 0;
+    int csound_out_channels = 0;
+    double csound_0dbfs = 1.0;
+
+    std::vector<uint8_t> midi_in_queue;
+    size_t midi_in_read_pos = 0;
+    std::vector<MidiEvent> midi_out_queue;
+
+    void init_csound(double sample_rate);
+    void cleanup_csound();
+    void push_midi_in(const MidiEvent &event);
+
+    static int32_t open_midi_in_callback(CSOUND *csound, void **userData, const char *devName);
+    static int32_t read_midi_data_callback(CSOUND *csound, void *userData, unsigned char *mbuf, int nbytes);
+    static int32_t close_midi_in_callback(CSOUND *csound, void *userData);
+    static int32_t open_midi_out_callback(CSOUND *csound, void **userData, const char *devName);
+    static int32_t write_midi_data_callback(CSOUND *csound, void *userData, const unsigned char *mbuf, int nbytes);
+    static int32_t close_midi_out_callback(CSOUND *csound, void *userData);
 
 public:
     CsoundDistrhoPlugin(CsoundDistrhoPluginState *p_state, uint32_t parameterCount, uint32_t programCount,
@@ -75,6 +105,10 @@ protected:
     void initState(uint32_t p_index, State &p_state) override;
 
     void activate() override;
+
+    void deactivate() override;
+
+    void sampleRateChanged(double newSampleRate) override;
 
     void run(const float **inputs, float **outputs, uint32_t numSamples, const MidiEvent *midiEvents,
              uint32_t midiEventCount) override;
