@@ -38,7 +38,7 @@ for ARCH in x86_64 arm64; do
         -DBUILD_TESTS=OFF \
         $csound_src
 
-    cmake --build . --parallel
+    cmake --build . --parallel "$(nproc)"
     cmake --install .
 
     # build csound-distrho
@@ -57,7 +57,7 @@ for ARCH in x86_64 arm64; do
         -DCSOUND_PREFIX=$csound_prefix \
         $dir
 
-    cmake --build . --parallel
+    cmake --build . --parallel "$(nproc)"
 done
 
 $dir/scripts/lipo-dir.py \

@@ -41,7 +41,7 @@ cmake -DCMAKE_TOOLCHAIN_FILE=$csound_src/vcpkg/scripts/buildsystems/vcpkg.cmake 
     -DCMAKE_SYSROOT=/usr/x86_64-w64-mingw32 \
     $csound_src
 
-cmake --build . --parallel
+cmake --build . --parallel "$(nproc)"
 cmake --install .
 
 cp $csound_build/csound7_64.dll $csound_prefix/lib/
@@ -72,7 +72,7 @@ cmake -DCMAKE_TOOLCHAIN_FILE=$dir/modules/vcpkg/scripts/buildsystems/vcpkg.cmake
 
 export DISTRHO_PATH=$dir
 
-cmake --build . --parallel
+cmake --build . --parallel "$(nproc)"
 
 # bundle runtime dlls alongside built plugins
 cp $csound_prefix/lib/csound7_64.dll $build_dir/bin/

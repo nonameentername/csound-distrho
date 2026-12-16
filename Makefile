@@ -18,7 +18,7 @@ format:
 .PHONY: lv2-debug
 lv2-debug:
 	@if [ -f build/linux/debug/Makefile ]; then \
-		$(MAKE) shell-ubuntu SHELL_COMMAND='cmake --build build/linux/debug --parallel'; \
+		$(MAKE) shell-ubuntu SHELL_COMMAND='cmake --build build/linux/debug --parallel $$(nproc)'; \
 	else \
 		$(MAKE) ubuntu-debug; \
 	fi
@@ -31,7 +31,7 @@ lv2-debug:
 .PHONY: lv2
 lv2:
 	@if [ -f build/linux/release/Makefile ]; then \
-		$(MAKE) shell-ubuntu SHELL_COMMAND='cmake --build build/linux/release --parallel'; \
+		$(MAKE) shell-ubuntu SHELL_COMMAND='cmake --build build/linux/release --parallel $$(nproc)'; \
 	else \
 		$(MAKE) ubuntu-release; \
 	fi
@@ -44,7 +44,7 @@ lv2:
 .PHONY: vst3
 vst3:
 	@if [ -f build/linux/debug/Makefile ]; then \
-		$(MAKE) shell-ubuntu SHELL_COMMAND='cmake --build build/linux/debug --parallel'; \
+		$(MAKE) shell-ubuntu SHELL_COMMAND='cmake --build build/linux/debug --parallel $$(nproc)'; \
 	else \
 		$(MAKE) ubuntu-debug; \
 	fi

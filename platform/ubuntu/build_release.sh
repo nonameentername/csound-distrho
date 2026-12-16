@@ -18,7 +18,7 @@ csound_prefix=$dir/build/csound/linux/release
 mkdir -p $csound_build
 cd $csound_build
 
-cmake -DCUSTOM_CMAKE=$csound_src/platform/linux/custom.cmake \
+cmake -DCUSTOM_CMAKE=$dir/platform/ubuntu/csound_custom.cmake \
     -DCMAKE_INSTALL_PREFIX:PATH=$csound_prefix \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_VERBOSE_MAKEFILE=1 \
@@ -30,7 +30,7 @@ cmake -DCUSTOM_CMAKE=$csound_src/platform/linux/custom.cmake \
     -DBUILD_TESTS=OFF \
     $csound_src
 
-cmake --build . --parallel
+cmake --build . --parallel "$(nproc)"
 cmake --install .
 
 # build csound-distrho
@@ -47,7 +47,7 @@ cmake -DCMAKE_BUILD_TYPE=Release \
 
 export DISTRHO_PATH=$dir
 
-cmake --build . --parallel
+cmake --build . --parallel "$(nproc)"
 
 # bundle libcsound64 alongside built plugins (dereference symlink to SONAME so zip/ZIPReader works cleanly)
 csound_lib_dir=$csound_prefix/lib64
