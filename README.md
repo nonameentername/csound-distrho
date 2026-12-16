@@ -4,7 +4,7 @@ csound-distrho
 [![builds](https://github.com/nonameentername/csound-distrho/actions/workflows/builds.yml/badge.svg)](https://github.com/nonameentername/csound-distrho/actions/workflows/builds.yml)
 [![docker_builds](https://github.com/nonameentername/csound-distrho/actions/workflows/build_images.yml/badge.svg)](https://github.com/nonameentername/csound-distrho/actions/workflows/build_images.yml)
 
-DISTRHO (DPF) audio plugin template powered by Csound for DSP and Web/WASM for UI.
+Project to allow building Csound audio plugins using DISTRHO and a Web UI.
 
 How to Build
 ------------
