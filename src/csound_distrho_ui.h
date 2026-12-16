@@ -41,6 +41,11 @@ private:
     uintptr_t native_window_handle = 0;
 #if defined(DISTRHO_OS_MAC)
     void *native_ns_window = nullptr;
+#elif !defined(DISTRHO_OS_WINDOWS)
+    uintptr_t embed_socket_xid = 0;
+    uintptr_t embed_plug_xid = 0;
+    uint32_t last_embed_width = 0;
+    uint32_t last_embed_height = 0;
 #endif
 
     void init_webview();

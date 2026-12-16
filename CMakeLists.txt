@@ -181,6 +181,7 @@ elseif(MINGW)
     )
 else()
     find_package(PkgConfig REQUIRED)
+    find_package(X11 REQUIRED)
     pkg_check_modules(GTK3 REQUIRED gtk+-3.0)
     pkg_check_modules(WEBKIT2GTK QUIET webkit2gtk-4.1)
     if(NOT WEBKIT2GTK_FOUND)
@@ -190,6 +191,7 @@ else()
     target_include_directories(csound-distrho-ui PUBLIC
         ${GTK3_INCLUDE_DIRS}
         ${WEBKIT2GTK_INCLUDE_DIRS}
+        ${X11_INCLUDE_DIR}
     )
     target_link_directories(csound-distrho-ui PUBLIC
         ${GTK3_LIBRARY_DIRS}
@@ -198,6 +200,7 @@ else()
     target_link_libraries(csound-distrho-ui PUBLIC
         ${GTK3_LIBRARIES}
         ${WEBKIT2GTK_LIBRARIES}
+        ${X11_LIBRARIES}
     )
     # GLib/GTK3/WebKitGTK register types and background threads (e.g. VBlankMonitor)
     # that cannot survive dlclose() while the host process is still exiting.
