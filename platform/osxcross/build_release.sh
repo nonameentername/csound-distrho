@@ -70,6 +70,11 @@ $dir/scripts/lipo-dir.py \
     $dir/build/csound/osxcross-x86_64/release/Library/Frameworks/CsoundLib64.framework \
     $dir/build/macos/release/bin/CsoundLib64.framework
 
+zsign -a $dir/build/macos/release/bin/CsoundLib64.framework/Versions/Current/CsoundLib64
+zsign -a $dir/build/macos/release/bin/csound-distrho.lv2/csound-distrho_dsp.dylib
+zsign -a $dir/build/macos/release/bin/csound-distrho.lv2/csound-distrho_ui.dylib
+zsign -a $dir/build/macos/release/bin/csound-distrho.vst3/Contents/MacOS/csound-distrho
+
 cp -a $dir/build/macos/release/bin/CsoundLib64.framework $dir/build/macos/release/bin/csound-distrho.lv2/
 mkdir -p $dir/build/macos/release/bin/csound-distrho.vst3/Contents/Frameworks
 cp -a $dir/build/macos/release/bin/CsoundLib64.framework $dir/build/macos/release/bin/csound-distrho.vst3/Contents/Frameworks/
