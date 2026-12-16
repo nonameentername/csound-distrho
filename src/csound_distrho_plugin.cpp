@@ -10,6 +10,13 @@
 #include <cstring>
 #include <filesystem>
 
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 START_NAMESPACE_DISTRHO
 
 static const char *DEFAULT_CSD = R"(<CsoundSynthesizer>
@@ -181,6 +188,16 @@ void CsoundDistrhoPlugin::track_midi_note_event(const MidiEvent &event) {
 }
 
 void CsoundDistrhoPlugin::init_csound(double sample_rate) {
+#if defined(_WIN32)
+    static std::once_flag csound_dll_flag;
+    std::call_once(csound_dll_flag, []() {
+        const std::string dll_path = CsoundDistrhoUtils::get_full_path("csound7_64.dll");
+        if (!dll_path.empty()) {
+            LoadLibraryExA(dll_path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+        }
+    });
+#endif
+
     std::lock_guard<std::mutex> lock(csound_mutex);
 
     csound_ready = false;

@@ -38,6 +38,7 @@ cmake -DCMAKE_TOOLCHAIN_FILE=$csound_src/vcpkg/scripts/buildsystems/vcpkg.cmake 
     -DBUILD_PLUGINS=OFF \
     -DBUILD_UTILITIES=OFF \
     -DBUILD_TESTS=OFF \
+    -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static-libstdc++ -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic" \
     -DCMAKE_SYSROOT=/usr/x86_64-w64-mingw32 \
     $csound_src
 
@@ -45,7 +46,8 @@ cmake --build . --parallel "$(nproc)"
 cmake --install .
 
 cp $csound_build/csound7_64.dll $csound_prefix/lib/
-cp $csound_prefix/lib/libcsound7_64.dll.a $csound_prefix/lib/libcsound7_64.a
+gendef - $csound_prefix/lib/csound7_64.dll > $csound_prefix/lib/csound7_64.def
+x86_64-w64-mingw32-dlltool -d $csound_prefix/lib/csound7_64.def -D csound7_64.dll -y $csound_prefix/lib/libcsound7_64.a
 
 # build csound-distrho
 
