@@ -1,23 +1,231 @@
 #include "csound_distrho_plugin.h"
 #include "DistrhoDetails.hpp"
 #include "csound_distrho_plugin_info.h"
+#include "csound_distrho_utils.h"
 #include "godot_distrho_dynamic_info.h"
 
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <filesystem>
 
 START_NAMESPACE_DISTRHO
+
+static const char *DEFAULT_CSD = R"(<CsoundSynthesizer>
+<CsOptions>
+-+rtmidi=NULL -M0 -Q0 -n -d
+</CsOptions>
+<CsInstruments>
+sr = 44100
+ksmps = 32
+nchnls = 2
+nchnls_i = 2
+0dbfs = 1
+
+massign 0, 1
+
+instr 1
+    iFreq cpsmidi
+    iAmp ampmidi 0.25
+    kVol chnget "V"
+    aEnv madsr 0.01, 0.1, 0.7, 0.2
+    aSig oscili iAmp * aEnv * kVol, iFreq
+    outs aSig, aSig
+endin
+
+instr 99
+    kVol chnget "V"
+    aInL, aInR ins
+    outs aInL * kVol, aInR * kVol
+endin
+
+</CsInstruments>
+<CsScore>
+i99 0 z
+</CsScore>
+</CsoundSynthesizer>
+)";
 
 CsoundDistrhoPlugin::CsoundDistrhoPlugin(CsoundDistrhoPluginState *p_state, uint32_t parameterCount,
                                          uint32_t programCount, uint32_t stateCount)
     : Plugin(parameterCount, programCount, stateCount) {
     state = p_state;
+    current_sample_rate = getSampleRate();
+    midi_in_queue.reserve(4096);
+    midi_out_queue.reserve(256);
 }
 
 CsoundDistrhoPlugin::~CsoundDistrhoPlugin() {
+    cleanup_csound();
+
     if (state != nullptr) {
         delete state;
         state = nullptr;
     }
+}
+
+int32_t CsoundDistrhoPlugin::open_midi_in_callback(CSOUND *p_csound, void **userData, const char *devName) {
+    (void)devName;
+    *userData = csoundGetHostData(p_csound);
+    return 0;
+}
+
+int32_t CsoundDistrhoPlugin::read_midi_data_callback(CSOUND *p_csound, void *userData, unsigned char *mbuf,
+                                                     int nbytes) {
+    (void)p_csound;
+    auto *plugin = static_cast<CsoundDistrhoPlugin *>(userData);
+    if (plugin == nullptr || mbuf == nullptr || nbytes <= 0) {
+        return 0;
+    }
+
+    const size_t available = plugin->midi_in_queue.size() - plugin->midi_in_read_pos;
+    if (available == 0) {
+        return 0;
+    }
+
+    const size_t to_copy = std::min(available, static_cast<size_t>(nbytes));
+    std::memcpy(mbuf, plugin->midi_in_queue.data() + plugin->midi_in_read_pos, to_copy);
+    plugin->midi_in_read_pos += to_copy;
+
+    if (plugin->midi_in_read_pos >= plugin->midi_in_queue.size()) {
+        plugin->midi_in_queue.clear();
+        plugin->midi_in_read_pos = 0;
+    }
+
+    return static_cast<int32_t>(to_copy);
+}
+
+int32_t CsoundDistrhoPlugin::close_midi_in_callback(CSOUND *p_csound, void *userData) {
+    (void)p_csound;
+    (void)userData;
+    return 0;
+}
+
+int32_t CsoundDistrhoPlugin::open_midi_out_callback(CSOUND *p_csound, void **userData, const char *devName) {
+    (void)devName;
+    *userData = csoundGetHostData(p_csound);
+    return 0;
+}
+
+int32_t CsoundDistrhoPlugin::write_midi_data_callback(CSOUND *p_csound, void *userData, const unsigned char *mbuf,
+                                                      int nbytes) {
+    (void)p_csound;
+    auto *plugin = static_cast<CsoundDistrhoPlugin *>(userData);
+    if (plugin == nullptr || mbuf == nullptr || nbytes <= 0) {
+        return 0;
+    }
+
+    if (nbytes <= static_cast<int>(MidiEvent::kDataSize)) {
+        MidiEvent ev{};
+        ev.frame = 0;
+        ev.size = static_cast<uint32_t>(nbytes);
+        std::memcpy(ev.data, mbuf, static_cast<size_t>(nbytes));
+        plugin->midi_out_queue.push_back(ev);
+    }
+
+    return nbytes;
+}
+
+int32_t CsoundDistrhoPlugin::close_midi_out_callback(CSOUND *p_csound, void *userData) {
+    (void)p_csound;
+    (void)userData;
+    return 0;
+}
+
+void CsoundDistrhoPlugin::push_midi_in(const MidiEvent &event) {
+    const uint8_t *bytes = event.size > MidiEvent::kDataSize ? event.dataExt : event.data;
+    if (bytes == nullptr || event.size == 0) {
+        return;
+    }
+    midi_in_queue.insert(midi_in_queue.end(), bytes, bytes + event.size);
+}
+
+void CsoundDistrhoPlugin::init_csound(double sample_rate) {
+    std::lock_guard<std::mutex> lock(csound_mutex);
+
+    csound_ready = false;
+    ksmps_pos = 0;
+    midi_in_queue.clear();
+    midi_in_read_pos = 0;
+    midi_out_queue.clear();
+
+    csound = std::make_unique<Csound>();
+    csound->SetDebug(0);
+    csound->SetHostData(this);
+    csound->SetHostAudioIO();
+    csound->SetHostMIDIIO();
+
+    csound->SetExternalMidiInOpenCallback(open_midi_in_callback);
+    csound->SetExternalMidiReadCallback(read_midi_data_callback);
+    csound->SetExternalMidiInCloseCallback(close_midi_in_callback);
+    csound->SetExternalMidiOutOpenCallback(open_midi_out_callback);
+    csound->SetExternalMidiWriteCallback(write_midi_data_callback);
+    csound->SetExternalMidiOutCloseCallback(close_midi_out_callback);
+
+    csound->SetOption("-n");
+    csound->SetOption("-d");
+    csound->SetOption("-+rtmidi=NULL");
+    csound->SetOption("-M0");
+    csound->SetOption("-Q0");
+    csound->SetOption("-m16");
+
+    if (sample_rate > 0.0) {
+        char sr_opt[64];
+        std::snprintf(sr_opt, sizeof(sr_opt), "--sample-rate=%d", static_cast<int>(std::lround(sample_rate)));
+        csound->SetOption(sr_opt);
+    }
+
+    int compile_result = CSOUND_ERROR;
+    if (!state->csd.empty()) {
+        std::string csd_path = CsoundDistrhoUtils::get_full_path(state->csd);
+        if (std::filesystem::exists(csd_path)) {
+            compile_result = csound->CompileCSD(csd_path.c_str(), 0, 0);
+        }
+    }
+
+    if (compile_result != CSOUND_SUCCESS) {
+        compile_result = csound->CompileCSD(DEFAULT_CSD, 1, 0);
+    }
+
+    if (compile_result != CSOUND_SUCCESS || csound->Start() != CSOUND_SUCCESS) {
+        std::fprintf(stderr, "csound-distrho: failed to compile/start Csound\n");
+        csound.reset();
+        return;
+    }
+
+    ksmps = std::max(1, static_cast<int>(csound->GetKsmps()));
+    csound_in_channels = std::max(0, static_cast<int>(csound->GetChannels(1)));
+    csound_out_channels = std::max(0, static_cast<int>(csound->GetChannels(0)));
+    csound_0dbfs = csound->Get0dBFS();
+    if (csound_0dbfs <= 0.0) {
+        csound_0dbfs = 1.0;
+    }
+
+    for (size_t i = 0; i < state->parameters.size(); ++i) {
+        if (!state->parameters[i]->symbol.isEmpty()) {
+            csound->SetControlChannel(state->parameters[i]->symbol.buffer(), state->parameter_values[i]);
+        }
+    }
+
+    for (size_t i = 0; i < state->state_values.size(); ++i) {
+        if (!state->state_values[i]->key.isEmpty()) {
+            csound->SetStringChannel(state->state_values[i]->key.buffer(), state->current_state_values[i].c_str());
+        }
+    }
+
+    current_sample_rate = sample_rate;
+    csound_ready = true;
+}
+
+void CsoundDistrhoPlugin::cleanup_csound() {
+    std::lock_guard<std::mutex> lock(csound_mutex);
+    csound_ready = false;
+    csound.reset();
+    midi_in_queue.clear();
+    midi_in_read_pos = 0;
+    midi_out_queue.clear();
+    ksmps_pos = 0;
 }
 
 const char *CsoundDistrhoPlugin::getName() const {
@@ -94,10 +302,27 @@ float CsoundDistrhoPlugin::getParameterValue(const uint32_t index) const {
 void CsoundDistrhoPlugin::setParameterValue(const uint32_t index, const float value) {
     if (index < state->parameter_values.size()) {
         state->parameter_values[index] = value;
+
+        std::lock_guard<std::mutex> lock(csound_mutex);
+        if (csound_ready && csound != nullptr && !state->parameters[index]->symbol.isEmpty()) {
+            csound->SetControlChannel(state->parameters[index]->symbol.buffer(), value);
+        }
     }
 }
 
 void CsoundDistrhoPlugin::activate() {
+    init_csound(getSampleRate());
+}
+
+void CsoundDistrhoPlugin::deactivate() {
+    cleanup_csound();
+}
+
+void CsoundDistrhoPlugin::sampleRateChanged(double newSampleRate) {
+    current_sample_rate = newSampleRate;
+    if (csound_ready) {
+        init_csound(newSampleRate);
+    }
 }
 
 String CsoundDistrhoPlugin::getState(const char *key) const {
@@ -112,6 +337,11 @@ void CsoundDistrhoPlugin::setState(const char *key, const char *value) {
     auto it = state->state_lookup.find(key);
     if (it != state->state_lookup.end()) {
         state->current_state_values[it->second] = value != nullptr ? value : "";
+
+        std::lock_guard<std::mutex> lock(csound_mutex);
+        if (csound_ready && csound != nullptr && key != nullptr) {
+            csound->SetStringChannel(key, state->current_state_values[it->second].c_str());
+        }
     }
 }
 
@@ -124,20 +354,68 @@ void CsoundDistrhoPlugin::initState(uint32_t p_index, State &p_state) {
 
 void CsoundDistrhoPlugin::run(const float **inputs, float **outputs, uint32_t numSamples, const MidiEvent *midiEvents,
                               uint32_t midiEventCount) {
-    (void)midiEvents;
-    (void)midiEventCount;
-
     const int num_inputs = GodotDistrhoDynamicInfo::get_instance().get_number_inputs();
     const int num_outputs = GodotDistrhoDynamicInfo::get_instance().get_number_outputs();
 
-    for (int ch = 0; ch < num_outputs; ++ch) {
-        if (ch < num_inputs && inputs != nullptr && inputs[ch] != nullptr) {
-            if (outputs[ch] != inputs[ch]) {
-                std::memcpy(outputs[ch], inputs[ch], sizeof(float) * numSamples);
-            }
-        } else {
+    std::unique_lock<std::mutex> lock(csound_mutex, std::try_to_lock);
+    if (!lock.owns_lock() || !csound_ready || csound == nullptr) {
+        for (int ch = 0; ch < num_outputs; ++ch) {
             std::memset(outputs[ch], 0, sizeof(float) * numSamples);
         }
+        return;
+    }
+
+    cs_float *spin = csound->GetSpin();
+    const cs_float *spout = csound->GetSpout();
+    const double inv_0dbfs = 1.0 / csound_0dbfs;
+    uint32_t midi_idx = 0;
+
+    for (uint32_t i = 0; i < numSamples; ++i) {
+        if (spin != nullptr && csound_in_channels > 0) {
+            for (int ch = 0; ch < csound_in_channels; ++ch) {
+                const float sample = (ch < num_inputs && inputs != nullptr && inputs[ch] != nullptr) ? inputs[ch][i] : 0.0f;
+                spin[ksmps_pos * csound_in_channels + ch] = static_cast<cs_float>(sample * csound_0dbfs);
+            }
+        }
+
+        if (spout != nullptr && csound_out_channels > 0) {
+            for (int ch = 0; ch < num_outputs; ++ch) {
+                if (ch < csound_out_channels) {
+                    outputs[ch][i] = static_cast<float>(spout[ksmps_pos * csound_out_channels + ch] * inv_0dbfs);
+                } else {
+                    outputs[ch][i] = 0.0f;
+                }
+            }
+        } else {
+            for (int ch = 0; ch < num_outputs; ++ch) {
+                outputs[ch][i] = 0.0f;
+            }
+        }
+
+        ++ksmps_pos;
+        if (ksmps_pos >= ksmps) {
+            while (midi_idx < midiEventCount && midiEvents[midi_idx].frame <= i) {
+                push_midi_in(midiEvents[midi_idx]);
+                ++midi_idx;
+            }
+
+            if (csound->PerformKsmps() != 0) {
+                csound->RewindScore();
+            }
+
+            for (auto &ev : midi_out_queue) {
+                ev.frame = i;
+                writeMidiEvent(ev);
+            }
+            midi_out_queue.clear();
+
+            ksmps_pos = 0;
+        }
+    }
+
+    while (midi_idx < midiEventCount) {
+        push_midi_in(midiEvents[midi_idx]);
+        ++midi_idx;
     }
 }
 
@@ -157,6 +435,7 @@ Plugin *createPlugin() {
     state->maker = plugin_info->maker;
     state->home_page = plugin_info->homepage;
     state->license = plugin_info->license;
+    state->csd = plugin_info->csd;
     state->version = plugin_info->get_version();
     state->unique_id = plugin_info->get_unique_id();
 

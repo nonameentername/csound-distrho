@@ -11,6 +11,8 @@ RUN apt update -y && apt install -y \
     pkg-config \
     autoconf \
     libtool \
+    flex \
+    bison \
     ninja-build \
     libssl-dev \
     libasound2-dev \

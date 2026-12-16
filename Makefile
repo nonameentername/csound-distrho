@@ -17,7 +17,7 @@ format:
 
 .PHONY: lv2-debug
 lv2-debug:
-	cp distrho_plugin_info.json build/linux/debug/bin/csound-distrho.lv2 && \
+	cp distrho_plugin_info.json default.csd build/linux/debug/bin/csound-distrho.lv2 && \
 		cd build/linux/debug && \
 		cmake --build . --parallel && \
 		rm -rf ~/.lv2/csound-distrho.lv2 && \
@@ -26,7 +26,7 @@ lv2-debug:
 
 .PHONY: lv2
 lv2:
-	cp distrho_plugin_info.json build/linux/release/bin/csound-distrho.lv2 && \
+	cp distrho_plugin_info.json default.csd build/linux/release/bin/csound-distrho.lv2 && \
 		cd build/linux/release && \
 		cmake --build . --parallel && \
 		rm -rf ~/.lv2/csound-distrho.lv2 && \
@@ -35,7 +35,7 @@ lv2:
 
 .PHONY: vst3
 vst3:
-	cp distrho_plugin_info.json build/linux/debug/bin/csound-distrho.vst3/Contents/x86_64-linux && \
+	cp distrho_plugin_info.json default.csd build/linux/debug/bin/csound-distrho.vst3/Contents/x86_64-linux && \
 		cd build/linux/debug && \
 		cmake --build . --parallel && \
 		rm -rf ~/.vst3/csound-distrho.vst3 && \

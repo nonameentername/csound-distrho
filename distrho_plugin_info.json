@@ -1,4 +1,5 @@
 {
+  "csd": "default.csd",
   "description": "Csound DISTRHO plugin",
   "homepage": "https://github.com/nonameentername/csound-distrho",
   "input_ports": [

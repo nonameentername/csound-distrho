@@ -49,6 +49,7 @@ public:
     std::string license = "MIT";
     std::string version = "0.0.1";
     std::string unique_id = "csnd";
+    std::string csd = "default.csd";
 
     std::vector<DistrhoParameter> parameters;
     std::vector<DistrhoAudioPort> input_ports;
