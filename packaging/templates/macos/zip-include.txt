@@ -1,3 +1,4 @@
+include/csound_distrho_provider.h
 templates/*
 build/macos/debug/bin/*
 build/macos/debug/lv2_ttl_generator

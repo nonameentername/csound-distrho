@@ -1,4 +1,5 @@
 #!/bin/bash
+set -e
 
 dir="$(git rev-parse --show-toplevel)"
 
@@ -6,7 +7,7 @@ OUT="${1:-$dir/release.zip}"
 INCLUDE_FILE="${2:-packaging/zip-include.txt}"
 EXCLUDE_FILE="${3:-packaging/zip-ignore.txt}"
 
-cmd=(zip -r "$OUT" .)
+cmd=(zip -ry "$OUT" .)
 
 if [[ -f "$INCLUDE_FILE" && -s "$INCLUDE_FILE" ]]; then
   cmd+=(-i@"$INCLUDE_FILE")
