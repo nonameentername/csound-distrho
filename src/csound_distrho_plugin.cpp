@@ -1,8 +1,13 @@
 #include "csound_distrho_plugin.h"
 #include "DistrhoDetails.hpp"
 #include "csound_distrho_plugin_info.h"
+#include "csound_distrho_resources.h"
 #include "csound_distrho_utils.h"
 #include "godot_distrho_dynamic_info.h"
+
+#include <csdl.h>
+#include <csound_files.h>
+#undef Str
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +19,10 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#include <io.h>
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 
 START_NAMESPACE_DISTRHO
@@ -140,6 +148,68 @@ int32_t CsoundDistrhoPlugin::close_midi_out_callback(CSOUND *p_csound, void *use
     return 0;
 }
 
+FILE *CsoundDistrhoPlugin::open_file_callback(CSOUND *p_csound, const char *filename, const char *mode) {
+    (void)p_csound;
+    if (filename == nullptr || filename[0] == '\0') {
+        return nullptr;
+    }
+
+    if (mode != nullptr &&
+        (std::strchr(mode, 'w') != nullptr || std::strchr(mode, 'a') != nullptr || std::strchr(mode, '+') != nullptr)) {
+        return nullptr;
+    }
+
+    auto &resources = ResourceManager::get_instance();
+    if (auto bytes = resources.read_from_provider(filename)) {
+        return ResourceManager::open_memory_file(*bytes);
+    }
+
+    const std::string disk_path = resources.resolve_on_disk(filename);
+    if (!disk_path.empty()) {
+        return std::fopen(disk_path.c_str(), mode != nullptr ? mode : "rb");
+    }
+
+    return nullptr;
+}
+
+void *CsoundDistrhoPlugin::open_sound_file_callback(CSOUND *p_csound, const char *filename, int32_t mode,
+                                                    void *userdata) {
+    if (p_csound == nullptr || filename == nullptr || filename[0] == '\0' || userdata == nullptr) {
+        return nullptr;
+    }
+
+    // Only intercept read opens (libsndfile SFM_READ = 0x10; Csound fallback SFM_READ = 0).
+    if (mode != 0x10 && mode != 0) {
+        return nullptr;
+    }
+
+    auto *sfinfo = static_cast<SFLIB_INFO *>(userdata);
+    auto &resources = ResourceManager::get_instance();
+
+    if (auto bytes = resources.read_from_provider(filename)) {
+        const int fd = ResourceManager::open_memory_fd(*bytes);
+        if (fd < 0) {
+            return nullptr;
+        }
+        void *sf = p_csound->SndfileOpenFd(p_csound, fd, mode, sfinfo, 1);
+        if (sf == nullptr) {
+#if defined(_WIN32)
+            _close(fd);
+#else
+            close(fd);
+#endif
+        }
+        return sf;
+    }
+
+    const std::string disk_path = resources.resolve_on_disk(filename);
+    if (!disk_path.empty()) {
+        return p_csound->SndfileOpen(p_csound, disk_path.c_str(), mode, sfinfo);
+    }
+
+    return nullptr;
+}
+
 void CsoundDistrhoPlugin::push_midi_in(const MidiEvent &event) {
     const uint8_t *bytes = event.size > MidiEvent::kDataSize ? event.dataExt : event.data;
     if (bytes == nullptr || event.size == 0) {
@@ -219,6 +289,9 @@ void CsoundDistrhoPlugin::init_csound(double sample_rate) {
     csound->SetExternalMidiWriteCallback(write_midi_data_callback);
     csound->SetExternalMidiOutCloseCallback(close_midi_out_callback);
 
+    csoundSetOpenFileCallback(csound->GetCsound(), open_file_callback);
+    csoundSetOpenSoundFileCallback(csound->GetCsound(), open_sound_file_callback);
+
     csound->SetOption("-n");
     csound->SetOption("-d");
     csound->SetOption("-+rtmidi=NULL");
@@ -234,9 +307,8 @@ void CsoundDistrhoPlugin::init_csound(double sample_rate) {
 
     int compile_result = CSOUND_ERROR;
     if (!state->csd.empty()) {
-        std::string csd_path = CsoundDistrhoUtils::get_full_path(state->csd);
-        if (std::filesystem::exists(csd_path)) {
-            compile_result = csound->CompileCSD(csd_path.c_str(), 0, 0);
+        if (ResourceManager::get_instance().exists(state->csd)) {
+            compile_result = csound->CompileCSD(state->csd.c_str(), 0, 0);
         }
     }
 

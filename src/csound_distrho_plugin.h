@@ -70,6 +70,8 @@ private:
     static int32_t open_midi_out_callback(CSOUND *csound, void **userData, const char *devName);
     static int32_t write_midi_data_callback(CSOUND *csound, void *userData, const unsigned char *mbuf, int nbytes);
     static int32_t close_midi_out_callback(CSOUND *csound, void *userData);
+    static FILE *open_file_callback(CSOUND *csound, const char *filename, const char *mode);
+    static void *open_sound_file_callback(CSOUND *csound, const char *filename, int32_t mode, void *userdata);
 
 public:
     CsoundDistrhoPlugin(CsoundDistrhoPluginState *p_state, uint32_t parameterCount, uint32_t programCount,

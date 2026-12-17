@@ -95,6 +95,7 @@ dpf_add_plugin(csound-distrho
     NO_SHARED_RESOURCES
     UI_TYPE external
     FILES_COMMON
+        src/csound_distrho_resources.cpp
         src/csound_distrho_utils.cpp
         src/csound_distrho_plugin_info.cpp
         src/godot_distrho_dynamic_info.cpp
@@ -105,12 +106,14 @@ dpf_add_plugin(csound-distrho
 )
 
 target_include_directories(csound-distrho PUBLIC
+    include
     src
     ${CMAKE_BINARY_DIR}
 )
 
 target_link_libraries(csound-distrho PUBLIC
     ${CMAKE_THREAD_LIBS_INIT}
+    ${CMAKE_DL_LIBS}
     Boost::json
 )
 
