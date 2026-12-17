@@ -1,10 +1,21 @@
 csound-distrho
 ==============
 
+![csound-distrho](./images/csound_distrho.png)
+
 [![builds](https://github.com/nonameentername/csound-distrho/actions/workflows/builds.yml/badge.svg)](https://github.com/nonameentername/csound-distrho/actions/workflows/builds.yml)
 [![docker_builds](https://github.com/nonameentername/csound-distrho/actions/workflows/build_images.yml/badge.svg)](https://github.com/nonameentername/csound-distrho/actions/workflows/build_images.yml)
 
 Project to allow building Csound audio plugins using DISTRHO and a Web UI.
+
+## Projects using csound-distrho
+
+* [csound-distrho-example](https://github.com/nonameentername/csound-distrho-example) - A minimal Csound DISTRHO synthesizer plugin example.
+
+How to Install
+--------------
+
+Download the latest [release](https://github.com/nonameentername/csound-distrho/releases/latest) templates for your target platform (Linux, macOS, or Windows).
 
 How to Build
 ------------
