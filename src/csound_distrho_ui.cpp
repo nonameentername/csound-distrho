@@ -1,4 +1,5 @@
 #include "csound_distrho_ui.h"
+#include "csound_distrho_resources.h"
 #include "csound_distrho_utils.h"
 
 #include <choc/gui/choc_WebView.h>
@@ -373,6 +374,20 @@ std::optional<std::vector<uint8_t>> CsoundDistrhoUI::read_ui_file(const std::str
 
     if (clean_path.empty()) {
         clean_path = plugin_info->ui.entry;
+    }
+
+    const std::string normalized_req = ResourceManager::normalize_path(clean_path);
+    const bool safe_req = !normalized_req.empty() && normalized_req.rfind("..", 0) != 0 &&
+                          normalized_req.find("/..") == std::string::npos;
+
+    if (safe_req) {
+        const std::string normalized_root = ResourceManager::normalize_path(plugin_info->ui.root);
+        const std::string provider_path =
+            normalized_root.empty() ? normalized_req : (normalized_root + "/" + normalized_req);
+        if (auto bytes = ResourceManager::get_instance().read_from_provider(provider_path)) {
+            out_mime_type = mime_type_for_extension(fs::path(normalized_req).extension().string());
+            return bytes;
+        }
     }
 
     std::error_code ec;

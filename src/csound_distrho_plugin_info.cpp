@@ -9,6 +9,7 @@
 
 #include "DistrhoUtils.hpp"
 #include "csound_distrho_plugin_info.h"
+#include "csound_distrho_resources.h"
 #include "csound_distrho_utils.h"
 
 START_NAMESPACE_DISTRHO
@@ -95,16 +96,15 @@ void DistrhoPluginInfo::get_output_port(int p_index, AudioPort &p_port) {
 }
 
 void DistrhoPluginInfo::load() {
-    std::ifstream file(CsoundDistrhoUtils::get_full_path(filename));
-    if (!file.is_open()) {
+    auto bytes = ResourceManager::get_instance().read(filename);
+    if (!bytes.has_value()) {
         return;
     }
 
-    std::stringstream buffer;
-    buffer << file.rdbuf();
+    std::string content(reinterpret_cast<const char *>(bytes->data()), bytes->size());
 
     boost::system::error_code error;
-    boost::json::value json_value = boost::json::parse(buffer.str(), error);
+    boost::json::value json_value = boost::json::parse(content, error);
 
     if (error) {
         printf("Failed to parse JSON plugin info: %s\n", error.message().c_str());
