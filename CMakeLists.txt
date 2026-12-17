@@ -136,6 +136,7 @@ elseif(MINGW)
     )
     target_link_libraries(csound-distrho-dsp PUBLIC
         csound7_64
+        delayimp
     )
 else()
     if(EXISTS "${CSOUND_PREFIX}/lib64")
