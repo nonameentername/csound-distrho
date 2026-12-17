@@ -23,7 +23,7 @@ for ARCH in x86_64 arm64; do
     mkdir -p $csound_build
     cd $csound_build
 
-    cmake -DCUSTOM_CMAKE=$csound_src/platform/osxcross/custom-osx.cmake \
+    cmake -DCUSTOM_CMAKE=$dir/platform/osxcross/csound_custom.cmake \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_VERBOSE_MAKEFILE=1 \
         -DCMAKE_INSTALL_PREFIX:PATH=$csound_prefix \
@@ -60,10 +60,22 @@ for ARCH in x86_64 arm64; do
     cmake --build . --parallel "$(nproc)"
 done
 
+rm -rf $dir/build/macos/release
+mkdir -p $dir/build/macos/release
+
 $dir/scripts/lipo-dir.py \
-    $dir/build/osxcross-arm64/release \
-    $dir/build/osxcross-x86_64/release \
-    $dir/build/macos/release
+    $dir/build/osxcross-arm64/release/bin \
+    $dir/build/osxcross-x86_64/release/bin \
+    $dir/build/macos/release/bin
+
+if [ -f "$dir/build/osxcross-arm64/release/lv2_ttl_generator" ] && [ -f "$dir/build/osxcross-x86_64/release/lv2_ttl_generator" ]; then
+    lipo -create \
+        $dir/build/osxcross-arm64/release/lv2_ttl_generator \
+        $dir/build/osxcross-x86_64/release/lv2_ttl_generator \
+        -output $dir/build/macos/release/lv2_ttl_generator
+    zsign -a $dir/build/macos/release/lv2_ttl_generator
+    chmod +x $dir/build/macos/release/lv2_ttl_generator
+fi
 
 $dir/scripts/lipo-dir.py \
     $dir/build/csound/osxcross-arm64/release/Library/Frameworks/CsoundLib64.framework \
@@ -71,9 +83,21 @@ $dir/scripts/lipo-dir.py \
     $dir/build/macos/release/bin/CsoundLib64.framework
 
 zsign -a $dir/build/macos/release/bin/CsoundLib64.framework/Versions/Current/CsoundLib64
+for dylib in $dir/build/macos/release/bin/CsoundLib64.framework/Versions/Current/Resources/Opcodes64/*.dylib; do
+    if [ -f "$dylib" ]; then
+        zsign -a "$dylib"
+        chmod +x "$dylib"
+    fi
+done
 zsign -a $dir/build/macos/release/bin/csound-distrho.lv2/csound-distrho_dsp.dylib
 zsign -a $dir/build/macos/release/bin/csound-distrho.lv2/csound-distrho_ui.dylib
 zsign -a $dir/build/macos/release/bin/csound-distrho.vst3/Contents/MacOS/csound-distrho
+
+chmod +x \
+    $dir/build/macos/release/bin/CsoundLib64.framework/Versions/Current/CsoundLib64 \
+    $dir/build/macos/release/bin/csound-distrho.lv2/csound-distrho_dsp.dylib \
+    $dir/build/macos/release/bin/csound-distrho.lv2/csound-distrho_ui.dylib \
+    $dir/build/macos/release/bin/csound-distrho.vst3/Contents/MacOS/csound-distrho
 
 cp -a $dir/build/macos/release/bin/CsoundLib64.framework $dir/build/macos/release/bin/csound-distrho.lv2/
 mkdir -p $dir/build/macos/release/bin/csound-distrho.vst3/Contents/Frameworks
