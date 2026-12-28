@@ -388,6 +388,22 @@ jobs:
           cp -r distrho_plugin_info.json default.csd ui build/macos/release/bin/csound-distrho.clap/Contents/MacOS
           ./clap-validator validate build/macos/release/bin/csound-distrho.clap
 
+      - name: Verify AU
+        run: |
+          cp -r distrho_plugin_info.json default.csd ui build/macos/debug/bin/csound-distrho.component/Contents/MacOS
+          mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
+          rm -rf "$HOME/Library/Audio/Plug-Ins/Components/csound-distrho.component"
+          cp -a build/macos/debug/bin/csound-distrho.component "$HOME/Library/Audio/Plug-Ins/Components/"
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          for i in 1 2 3 4 5; do
+            if auval -a | grep -E "aumf[[:space:]]+CSnd[[:space:]]+CSnd"; then
+              break
+            fi
+            sleep 1
+          done
+          auval -v aumf CSnd CSnd
+          rm -rf "$HOME/Library/Audio/Plug-Ins/Components/csound-distrho.component"
+
   publish_artifacts:
     if: ${{ github.ref == 'refs/heads/main' }}
     name: Publish Artifacts

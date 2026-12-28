@@ -93,16 +93,22 @@ zsign -a $dir/build/macos/release/bin/csound-distrho.lv2/csound-distrho_dsp.dyli
 zsign -a $dir/build/macos/release/bin/csound-distrho.lv2/csound-distrho_ui.dylib
 zsign -a $dir/build/macos/release/bin/csound-distrho.vst3/Contents/MacOS/csound-distrho
 zsign -a $dir/build/macos/release/bin/csound-distrho.clap/Contents/MacOS/csound-distrho
+zsign -a $dir/build/macos/release/bin/csound-distrho.component/Contents/MacOS/csound-distrho
 
 chmod +x \
     $dir/build/macos/release/bin/CsoundLib64.framework/Versions/Current/CsoundLib64 \
     $dir/build/macos/release/bin/csound-distrho.lv2/csound-distrho_dsp.dylib \
     $dir/build/macos/release/bin/csound-distrho.lv2/csound-distrho_ui.dylib \
     $dir/build/macos/release/bin/csound-distrho.vst3/Contents/MacOS/csound-distrho \
-    $dir/build/macos/release/bin/csound-distrho.clap/Contents/MacOS/csound-distrho
+    $dir/build/macos/release/bin/csound-distrho.clap/Contents/MacOS/csound-distrho \
+    $dir/build/macos/release/bin/csound-distrho.component/Contents/MacOS/csound-distrho
+
+cp -f $dir/templates/au/macos/Info.plist $dir/build/macos/release/bin/csound-distrho.component/Contents/Info.plist
 
 cp -a $dir/build/macos/release/bin/CsoundLib64.framework $dir/build/macos/release/bin/csound-distrho.lv2/
 mkdir -p $dir/build/macos/release/bin/csound-distrho.vst3/Contents/Frameworks
 cp -a $dir/build/macos/release/bin/CsoundLib64.framework $dir/build/macos/release/bin/csound-distrho.vst3/Contents/Frameworks/
 mkdir -p $dir/build/macos/release/bin/csound-distrho.clap/Contents/Frameworks
 cp -a $dir/build/macos/release/bin/CsoundLib64.framework $dir/build/macos/release/bin/csound-distrho.clap/Contents/Frameworks/
+mkdir -p $dir/build/macos/release/bin/csound-distrho.component/Contents/Frameworks
+cp -a $dir/build/macos/release/bin/CsoundLib64.framework $dir/build/macos/release/bin/csound-distrho.component/Contents/Frameworks/
