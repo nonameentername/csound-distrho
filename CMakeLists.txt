@@ -84,7 +84,7 @@ add_subdirectory(modules/dpf)
 find_package(Threads REQUIRED)
 find_package(Boost REQUIRED COMPONENTS json)
 
-set(PLUGIN_FORMATS lv2 vst3)
+set(PLUGIN_FORMATS lv2 vst3 clap)
 
 if(NOT APPLE)
     list(APPEND PLUGIN_FORMATS jack)
