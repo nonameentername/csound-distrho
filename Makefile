@@ -53,6 +53,17 @@ vst3:
 	rm -rf ~/.vst3/csound-distrho.vst3
 	cp -a build/linux/debug/bin/csound-distrho.vst3 ~/.vst3/
 
+.PHONY: clap
+clap:
+	@if [ -f build/linux/debug/Makefile ]; then \
+		$(MAKE) shell-ubuntu SHELL_COMMAND='cmake --build build/linux/debug --parallel $$(nproc)'; \
+	else \
+		$(MAKE) ubuntu-debug; \
+	fi
+	mkdir -p ~/.clap/csound-distrho
+	rm -rf ~/.clap/csound-distrho/*
+	cp -a build/linux/debug/bin/csound-distrho.clap build/linux/debug/bin/libcsound64.so.7.0 distrho_plugin_info.json default.csd ui ~/.clap/csound-distrho/
+
 ifeq ($(UNAME), Windows)
     UID=1000
     GID=1000
