@@ -86,7 +86,9 @@ find_package(Boost REQUIRED COMPONENTS json)
 
 set(PLUGIN_FORMATS lv2 vst3 clap)
 
-if(NOT APPLE)
+if(APPLE)
+    list(APPEND PLUGIN_FORMATS au)
+else()
     list(APPEND PLUGIN_FORMATS jack)
 endif()
 
